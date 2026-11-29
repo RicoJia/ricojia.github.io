@@ -1,9 +1,9 @@
 ---
 layout: post
-title: Robotics - [3D SLAM - 5] LIO Hands-On
-date: 2025-4-8 13:19
+title: Robotics - [3D SLAM Lab Records - 2] LIO
+date: '2025-4-9 13:19'
 subtitle: Spatial Tiling
-header-img: img/post-bg-o.jpg
+header-img: "img/post-bg-unix-linux.jpg"
 tags:
   - Robotics
   - SLAM
@@ -101,4 +101,4 @@ Smaller tiles improve scan matching quality for two reasons:
 
 The trade-off is a larger hash map and more tile-boundary bookkeeping, but for typical `tile_size` values (1–10 m) this overhead is negligible.
 
-For the runtime baseline and accuracy experiments built on this pipeline, see [LIO Accuracy: What Worked And What Didn't](https://ricojia.github.io/2025/04/14/3d-slam-lio-accuracy-experiments/).
+For the runtime baseline and accuracy experiments built on this pipeline, see [LIO Accuracy: What Worked And What Didn't](https://ricojia.github.io/2025/04/11/hands-on-lab-records-lio-accuracy/).

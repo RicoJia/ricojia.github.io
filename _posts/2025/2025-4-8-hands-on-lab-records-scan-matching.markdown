@@ -1,9 +1,9 @@
 ---
 layout: post
-title: Robotics - [3D SLAM - 2] Scan Matching Hands-On Notes
-date: '2025-3-3 13:19'
+title: Robotics - [3D SLAM Lab Records - 1] Scan Matching
+date: '2025-4-8 13:19'
 subtitle: Preact-Mojave, Lidar-Only Front-End
-header-img: "img/post-bg-o.jpg"
+header-img: "img/post-bg-unix-linux.jpg"
 tags:
     - Robotics
     - SLAM

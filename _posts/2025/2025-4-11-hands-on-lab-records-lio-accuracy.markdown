@@ -1,16 +1,16 @@
 ---
 layout: post
-title: Robotics - [3D SLAM - 5] Improving LIO Accuracy - What Worked And What Didn't
-date: '2025-4-14 13:19'
+title: Robotics - [3D SLAM Lab Records - 4] Improving LIO Accuracy - What Worked And What Didn't
+date: '2025-4-11 13:19'
 subtitle: PCL NDT Baseline, Coarse-to-Fine NDT, And Seven Failed Experiments
-header-img: "img/post-bg-o.jpg"
+header-img: "img/post-bg-unix-linux.jpg"
 tags:
     - Robotics
     - SLAM
 comments: true
 ---
 
-This post builds on the pipeline in [LIO Hands-On](https://ricojia.github.io/2025/04/08/3d-slam-lio-hands-on/).
+This post builds on the pipeline in [LIO Hands-On](https://ricojia.github.io/2025/04/09/hands-on-lab-records-lio/).
 
 ## Baseline: PCL NDT LIO
 
@@ -24,8 +24,8 @@ Using stock PCL 1.14 NDT, our LIO pipeline averaged **26.6 ms per frame**, inclu
 | Memory allocation               | ~8%         |
 
 - PCL computes NDT derivatives in a single thread, limiting parallelism.
-- `pcl::Registration::align()` rebuilds a k-d tree over the entire target after each map update, even though NDT itself does not use it for alignment. The only consumer is [`getFitnessScore()`](https://ricojia.github.io/2025/03/03/3d-slam-scan-matching-hands-on/#what-pcl-ndts-getfitnessscore-measures), which searches the raw target points.
-- Rebuilding the ~246k-point local map (see [Local Map Rebuild](https://ricojia.github.io/2025/04/08/3d-slam-lio-hands-on/#local-map-rebuild-rebuild_local_map)) took 7.2 ms per keyframe on a background thread. Since the next `align()` waits on that future, this occasionally added 1.5 ms of waiting time to scan matching.
+- `pcl::Registration::align()` rebuilds a k-d tree over the entire target after each map update, even though NDT itself does not use it for alignment. The only consumer is [`getFitnessScore()`](https://ricojia.github.io/2025/04/08/hands-on-lab-records-scan-matching/#what-pcl-ndts-getfitnessscore-measures), which searches the raw target points.
+- Rebuilding the ~246k-point local map (see [Local Map Rebuild](https://ricojia.github.io/2025/04/09/hands-on-lab-records-lio/#local-map-rebuild-rebuild_local_map)) took 7.2 ms per keyframe on a background thread. Since the next `align()` waits on that future, this occasionally added 1.5 ms of waiting time to scan matching.
 
 ## Improving LIO Accuracy: What Worked
 
