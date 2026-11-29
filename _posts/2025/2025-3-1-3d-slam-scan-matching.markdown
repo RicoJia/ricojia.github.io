@@ -3,7 +3,7 @@ layout: post
 title: Robotics - [3D SLAM - 1] Scan Matching
 date: '2025-3-1 13:19'
 subtitle: 3D Point-Point ICP, 3D Point-Plane ICP, NDT
-header-img: "img/post-bg-o.jpg"
+header-img: "img/post-bg-unix-linux.jpg"
 tags:
     - Robotics
     - SLAM
