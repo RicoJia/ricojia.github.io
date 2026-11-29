@@ -265,6 +265,80 @@ $$
 \end{gather*}
 $$
 
+### Deriving The Jacobian: Right vs Left Perturbation
+
+- Right perturbation: $$R \delta R$$ applies the perturbation in the body frame first, then converts to the world frame.
+- Left perturbation: $$\delta R R$$ applies the perturbation in the world frame first, then converts to the body frame.
+
+First, let $$\mathbf q$$ be a source point in the robot's body frame, and $$\mathbf p$$ be its transformed position in the world frame:
+
+$$
+\mathbf p=R\mathbf q+\mathbf t
+$$
+
+The point-to-plane error against a target point $$\mathbf s$$ with normal $$\mathbf n$$ is:
+
+$$
+e=\mathbf n^T(R\mathbf q+\mathbf t-\mathbf s)
+$$
+
+#### Right Perturbation
+
+$$
+R'=R\operatorname{Exp}([\delta\boldsymbol\theta]_\times), \quad
+\mathbf t'=\mathbf t+\delta\mathbf t
+$$
+
+Using the first-order Taylor expansion:
+
+$$
+R'\approx R(I+[\delta\boldsymbol\theta]_\times)
+$$
+
+Therefore:
+
+$$
+\begin{aligned} e' &=\mathbf n^T(R'\mathbf q+\mathbf t'-\mathbf s)\\ &\approx e+\mathbf n^TR[\delta\boldsymbol\theta]_\times\mathbf q +\mathbf n^T\delta\mathbf t \end{aligned}
+$$
+
+Since:
+
+$$
+[\delta\boldsymbol\theta]_\times\mathbf q =-[\mathbf q]_\times\delta\boldsymbol\theta
+$$
+
+We get:
+
+$$
+e'\approx e-\mathbf n^TR[\mathbf q]_\times \delta\boldsymbol\theta+\mathbf n^T\delta\mathbf t
+$$
+
+Thus:
+
+$$
+\boxed{ J_{\text{right}}= \begin{bmatrix} -\mathbf n^TR[\mathbf q]_\times& \mathbf n^T \end{bmatrix} }
+$$
+
+#### Left Perturbation
+
+For left, we "cheat" a bit by perturbing the already-transformed world point:
+
+$$
+\mathbf p'= \operatorname{Exp}([\delta\boldsymbol\theta]_\times) \underbrace{(R\mathbf q+\mathbf t)}_{\mathbf p} +\delta\mathbf t
+$$
+
+Therefore:
+
+$$
+\begin{aligned} e' &\approx e+\mathbf n^T[\delta\boldsymbol\theta]_\times\mathbf p +\mathbf n^T\delta\mathbf t\\ &=e-\mathbf n^T[\mathbf p]_\times\delta\boldsymbol\theta +\mathbf n^T\delta\mathbf t \end{aligned}
+$$
+
+Thus:
+
+$$
+\boxed{ J_{\text{left}}= \begin{bmatrix} -\mathbf n^T[\mathbf p]_\times& \mathbf n^T \end{bmatrix} }
+$$
+
 ### Translation Observability
 
 From the Jacobian above, translation only enters the residual through the surface normal: `J_t = n^T`. Therefore, each point contributes a 3×3 matrix `n n^T` to the translation block of the Gauss-Newton Hessian. If we sum over all points:
@@ -319,6 +393,10 @@ The eigenvalues are `λ_1 = 0` and `λ_2 = 200`. The corresponding eigenvectors 
 This means translation along the **y-axis is strongly constrained**, since moving toward either wall changes the point-to-plane residual. However, translation along the **x-axis (the direction of the hallway) is completely unobservable** from these wall constraints. We can move forward or backward without changing the residual.
 
 This is why point-to-plane ICP can struggle in long, featureless corridors, even with hundreds of point correspondences. Adding more wall points only makes `λ_2` bigger; it never lifts `λ_1` off zero. Only surfaces with a normal component along x, such as a door frame or the end wall, do. For what happened when I tried to handle this with eigenvalue thresholds on a real dataset, see [experiment B in LIO Accuracy](https://ricojia.github.io/2025/03/10/hands-on-lab-records-lio-accuracy/#geometric-constraints-that-reinforced-existing-errors).
+
+### Numerical Stability: Local-Frame vs. World-Frame Hessian
+
+Expressing points in world coordinates can make the point-to-plane ICP Hessian nearly singular far from the origin. See the derivation in [3D SLAM Lab Records - 5: Hessian Numerical Stability](https://ricojia.github.io/2025/03/11/hands-on-lab-records-hessian-numerical-stability/).
 
 ## Point-Line ICP
 

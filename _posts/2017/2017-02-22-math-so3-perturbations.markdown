@@ -45,79 +45,12 @@ $$R_{wc1}R_{c1c2}$$ is called a "right perturbation". This is **more common** si
 </p>
 </div>
 
-### Left vs Right Perturbation: Point-to-Plane ICP Jacobian
+### Left vs Right Perturbation
 
 - Right perturbation: $$R \delta R$$ applies the perturbation in the body frame first, then converts to the world frame.
 - Left perturbation: $$\delta R R$$ applies the perturbation in the world frame first, then converts to the body frame.
 
-First, let $$\mathbf q$$ be a source point in the robot's body frame, and $$\mathbf p$$ be its transformed position in the world frame:
-
-$$
-\mathbf p=R\mathbf q+\mathbf t
-$$
-
-The point-to-plane error against a target point $$\mathbf s$$ with normal $$\mathbf n$$ is:
-
-$$
-e=\mathbf n^T(R\mathbf q+\mathbf t-\mathbf s)
-$$
-
-#### Right Perturbation
-
-$$
-R'=R\operatorname{Exp}([\delta\boldsymbol\theta]_\times), \quad
-\mathbf t'=\mathbf t+\delta\mathbf t
-$$
-
-Using the first-order Taylor expansion:
-
-$$
-R'\approx R(I+[\delta\boldsymbol\theta]_\times)
-$$
-
-Therefore:
-
-$$
-\begin{aligned} e' &=\mathbf n^T(R'\mathbf q+\mathbf t'-\mathbf s)\\ &\approx e+\mathbf n^TR[\delta\boldsymbol\theta]_\times\mathbf q +\mathbf n^T\delta\mathbf t \end{aligned}
-$$
-
-Since:
-
-$$
-[\delta\boldsymbol\theta]_\times\mathbf q =-[\mathbf q]_\times\delta\boldsymbol\theta
-$$
-
-We get:
-
-$$
-e'\approx e-\mathbf n^TR[\mathbf q]_\times \delta\boldsymbol\theta+\mathbf n^T\delta\mathbf t
-$$
-
-Thus:
-
-$$
-\boxed{ J_{\text{right}}= \begin{bmatrix} -\mathbf n^TR[\mathbf q]_\times& \mathbf n^T \end{bmatrix} }
-$$
-
-#### Left Perturbation
-
-For left, we "cheat" a bit by perturbing the already-transformed world point:
-
-$$
-\mathbf p'= \operatorname{Exp}([\delta\boldsymbol\theta]_\times) \underbrace{(R\mathbf q+\mathbf t)}_{\mathbf p} +\delta\mathbf t
-$$
-
-Therefore:
-
-$$
-\begin{aligned} e' &\approx e+\mathbf n^T[\delta\boldsymbol\theta]_\times\mathbf p +\mathbf n^T\delta\mathbf t\\ &=e-\mathbf n^T[\mathbf p]_\times\delta\boldsymbol\theta +\mathbf n^T\delta\mathbf t \end{aligned}
-$$
-
-Thus:
-
-$$
-\boxed{ J_{\text{left}}= \begin{bmatrix} -\mathbf n^T[\mathbf p]_\times& \mathbf n^T \end{bmatrix} }
-$$
+For a worked example, see the point-to-plane ICP Jacobian derivation in [3D SLAM - 1: Scan Matching](https://ricojia.github.io/2025/03/01/3d-slam-scan-matching/).
 
 ### Perturbations Can Not Be Added On `so(3)` Or `SO(3)`
 
