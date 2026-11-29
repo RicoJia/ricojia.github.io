@@ -37,9 +37,7 @@ $$
 \|\mathbf a \times \mathbf b\| = \|\mathbf a\| \|\mathbf b\| \sin\theta
 $$
 
-- Its direction follows the right-hand rule:
-
-![](https://i.postimg.cc/tT0cRspb/download.jpg)
+- Its direction follows the right-hand rule.
 
 E.g., $$\mathbf z = \mathbf x \times \mathbf y$$:
 

@@ -19,6 +19,8 @@ $$
 \boxed{\mathbf v=\boldsymbol\omega\times\mathbf r}
 $$
 
+![](https://i.postimg.cc/tT0cRspb/download.jpg)
+
 So for a rigid body translating with $$\mathbf v_0$$ while rotating, the instantaneous velocity of a point is:
 
 $$
