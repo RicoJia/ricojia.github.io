@@ -1,7 +1,7 @@
 ---
 layout: post
 title: Robotics - [3D SLAM Lab Records - 3] Map Metrics
-date: '2025-4-10 13:19'
+date: '2025-3-9 13:19'
 subtitle: Gaussian Entropy, Graph Tension, Chi Squared, Trajectory Smoothness, ATE, RPE
 header-img: "img/post-bg-unix-linux.jpg"
 tags:

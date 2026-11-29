@@ -1,7 +1,7 @@
 ---
 layout: post
 title: Robotics - [3D SLAM Lab Records - 1] Scan Matching
-date: '2025-4-8 13:19'
+date: '2025-3-7 13:19'
 subtitle: Preact-Mojave, Lidar-Only Front-End
 header-img: "img/post-bg-unix-linux.jpg"
 tags:

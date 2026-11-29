@@ -1,7 +1,7 @@
 ---
 layout: post
 title: Robotics - [3D SLAM - 7] Closed Form ICP
-date: 2025-03-17 13:19:00
+date: '2025-3-6 13:19'
 subtitle:
 header-img: img/post-bg-o.jpg
 tags:

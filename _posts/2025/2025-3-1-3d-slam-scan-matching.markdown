@@ -318,7 +318,7 @@ The eigenvalues are `λ_1 = 0` and `λ_2 = 200`. The corresponding eigenvectors 
 
 This means translation along the **y-axis is strongly constrained**, since moving toward either wall changes the point-to-plane residual. However, translation along the **x-axis (the direction of the hallway) is completely unobservable** from these wall constraints. We can move forward or backward without changing the residual.
 
-This is why point-to-plane ICP can struggle in long, featureless corridors, even with hundreds of point correspondences. Adding more wall points only makes `λ_2` bigger; it never lifts `λ_1` off zero. Only surfaces with a normal component along x, such as a door frame or the end wall, do. For what happened when I tried to handle this with eigenvalue thresholds on a real dataset, see [experiment B in LIO Accuracy](https://ricojia.github.io/2025/04/11/hands-on-lab-records-lio-accuracy/#geometric-constraints-that-reinforced-existing-errors).
+This is why point-to-plane ICP can struggle in long, featureless corridors, even with hundreds of point correspondences. Adding more wall points only makes `λ_2` bigger; it never lifts `λ_1` off zero. Only surfaces with a normal component along x, such as a door frame or the end wall, do. For what happened when I tried to handle this with eigenvalue thresholds on a real dataset, see [experiment B in LIO Accuracy](https://ricojia.github.io/2025/03/10/hands-on-lab-records-lio-accuracy/#geometric-constraints-that-reinforced-existing-errors).
 
 ## Point-Line ICP
 

@@ -1,7 +1,7 @@
 ---
 layout: post
 title: Robotics - [3D SLAM - 3] Lidar Odometry
-date: '2025-3-4 13:19'
+date: '2025-3-3 13:19'
 subtitle: Direct Lidar Odometry, NDT, Incremental NDT, Indirect Lidar Odometry, LOAM
 header-img: "img/post-bg-o.jpg"
 tags:
