@@ -1,30 +1,12 @@
 ---
 layout: post
-title: Math - Trace, Determinant, Frobenius Norm
+title: Math - Trace, Frobenius Norm
 date: '2017-02-28 13:19'
 subtitle: Trace Properties and Proofs, Von-Neumann's Trace Inequality
 comments: true
 tags:
     - Math
 ---
-
-## Determinant
-
-- $$\det(AB) = \det(A)\,\det(B)$$
-- For an orthogonal matrix $$Q$$ (i.e., $$Q^\top Q = I$$), we have $$\det(Q) = \pm 1$$:
-
-$$
-\begin{aligned}
-Q^\top Q &= I \\
-\Rightarrow\; \det(Q^\top Q) &= \det(I) = 1 \\
-\Rightarrow\; \det(Q^\top)\,\det(Q) &= 1 \\
-\Rightarrow\; \det(Q)\,\det(Q) &= 1 \quad (\text{since } \det(Q^\top) = \det(Q)) \\
-\Rightarrow\; (\det Q)^2 &= 1 \\
-\Rightarrow\; \det Q &= \pm 1.
-\end{aligned}
-$$
-
-In particular, if $$Q \in SO(n)$$ (special orthogonal group), then $$\det Q = 1$$.
 
 ## Trace Properties
 
@@ -251,7 +233,7 @@ $$
 \end{aligned}
 $$
 
-**Step 4: watch the determinant.** $$X$$ must be a proper rotation, $$\det(X) = 1$$, which pins down the determinant of $$Y$$:
+**Step 4: watch the determinant.** $$X$$ must be a proper rotation, $$\det(X) = 1$$, which pins down the determinant of $$Y$$ (using [$$\det(AB) = \det(A)\det(B)$$](https://ricojia.github.io/2017/02/27/math-determinant/#2-why-detab--deta-detb)):
 
 $$
 \det(Y)
