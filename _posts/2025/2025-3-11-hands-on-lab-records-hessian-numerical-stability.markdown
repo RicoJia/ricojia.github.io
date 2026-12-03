@@ -141,6 +141,26 @@ $$
 \det(H)=\prod_{i=1}^{6}\lambda_i.
 $$
 
+Note that the determinant is only defined for square matrices. To see why $$\det(H)$$ is the product of the eigenvalues, eigen-decompose the symmetric Hessian as $$H = Q\Lambda Q^T$$, where $$Q$$ is orthogonal ($$QQ^T = I$$) and $$\Lambda$$ is diagonal. Since $$\det(I) = 1$$:
+
+$$
+\begin{aligned}
+\det(Q\Lambda Q^T) &= \det(Q)\det(\Lambda)\det(Q^T) \\
+&= \det(\Lambda)\det(QQ^T) \\
+&= \det(\Lambda)
+\end{aligned}
+$$
+
+So $$\det(H) = \det(\Lambda) = \prod_i \lambda_i$$.
+
+Similarly for the trace, using the [cyclic property](https://ricojia.github.io/2017/02/28/math-trace/#cyclic-shifting) $$\operatorname{tr}(AB) = \operatorname{tr}(BA)$$:
+
+$$
+\operatorname{tr}(H) = \operatorname{tr}(Q\Lambda Q^T) = \operatorname{tr}(\Lambda Q^TQ) = \operatorname{tr}(\Lambda) = \sum_i \lambda_i
+$$
+
+- The determinant has the same swap property for square $$A, B$$: $$\det(AB) = \det(A)\det(B) = \det(BA)$$.
+
 So we first look at the determinant of $$H_w$$.
 
 Since $$T$$ is block triangular with identity matrices on its diagonal,

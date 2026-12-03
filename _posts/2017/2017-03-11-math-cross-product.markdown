@@ -72,6 +72,28 @@ A few more identities that show up in rotations and Lie groups:
 - Rotations commute with the cross product: $$R(\mathbf a \times \mathbf b) = (R\mathbf a) \times (R\mathbf b)$$
 - $$[\mathbf v]_\times^T [\mathbf v]_\times = \|\mathbf v\|^2 I - \mathbf v \mathbf v^T$$ (from the BAC-CAB rule below)
 
+#### Column Vectors vs Row Vectors
+
+For column vectors, anti-commutativity in matrix form reads:
+
+$$
+\mathbf a \times \mathbf b = -\mathbf b \times \mathbf a = -[\mathbf b]_\times \mathbf a
+$$
+
+For row vectors, transpose the cross product:
+
+$$
+(\mathbf a \times \mathbf b)^T = ([\mathbf a]_\times \mathbf b)^T = \mathbf b^T [\mathbf a]_\times^T
+$$
+
+The same skew matrix works here, because a skew matrix is defined by its elements, not by whether it multiplies a column or a row. Since $$[\mathbf a]_\times^T = -[\mathbf a]_\times$$:
+
+$$
+\boxed{(\mathbf a \times \mathbf b)^T = -\mathbf b^T [\mathbf a]_\times}
+$$
+
+This is the form that shows up in Jacobians like $$\mathbf n^T [\mathbf p]_\times$$, where a row vector multiplies a skew matrix from the left.
+
 ## Scalar Triple Product
 
 Prove:
