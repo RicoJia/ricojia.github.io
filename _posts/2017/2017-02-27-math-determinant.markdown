@@ -195,6 +195,84 @@ $$
 \end{gather*}
 $$
 
+### 4.1 Example: Eliminating An Entry
+
+$$
+\begin{gather*}
+M=\begin{bmatrix}2&1\\ 6&5\end{bmatrix}
+\end{gather*}
+$$
+
+We can eliminate the 6 with
+
+$$
+\begin{gather*}
+R_2\leftarrow R_2-3R_1
+\end{gather*}
+$$
+
+giving
+
+$$
+\begin{gather*}
+M'=\begin{bmatrix}2&1\\ 0&2\end{bmatrix}
+\end{gather*}
+$$
+
+Check: $$\det(M)=2\cdot5-1\cdot6=4$$ and $$\det(M')=2\cdot2-1\cdot0=4$$. Same determinant.
+
+### 4.2 Block Triangular Matrices
+
+Let
+
+$$
+\begin{gather*}
+M=\begin{bmatrix}A&0\\ C&D\end{bmatrix}
+\end{gather*}
+$$
+
+where $$A$$ and $$D$$ are square. Assume $$A$$ is invertible for now. Since adding a linear combination of other rows to a row doesn't change the determinant, we can clear $$C$$ the same way we cleared the 6 above:
+
+$$
+\begin{gather*}
+\text{Rows}(C) \leftarrow \text{Rows}(C)-CA^{-1}\,\text{Rows}(A)
+\end{gather*}
+$$
+
+Each row of the bottom block gets a combination of the top rows $$\begin{bmatrix}A&0\end{bmatrix}$$ subtracted from it:
+
+$$
+\begin{gather*}
+\begin{bmatrix}C&D\end{bmatrix}-CA^{-1}\begin{bmatrix}A&0\end{bmatrix}=\begin{bmatrix}0&D\end{bmatrix}
+\end{gather*}
+$$
+
+Therefore we get
+
+$$
+\begin{gather*}
+\boxed{M'=\begin{bmatrix}A&0\\ 0&D\end{bmatrix}},\qquad \det(M)=\det(M')
+\end{gather*}
+$$
+
+and for the block diagonal matrix,
+
+$$
+\begin{gather*}
+\boxed{\det(M')=\det(A)\det(D)}
+\end{gather*}
+$$
+
+To see this last step, use row operations inside each block to bring $$A$$ and $$D$$ to lower triangular form. These operations never mix the two blocks, and they change $$\det(A)$$ or $$\det(D)$$ by exactly the same factor (a sign per swap) as they change $$\det(M')$$. Now $$M'$$ is lower triangular, and a lower triangular matrix has determinant equal to the product of its diagonal: in the cofactor expansion along row 1, only $$a_{11}$$ is nonzero, and its minor is again lower triangular. The diagonal of $$M'$$ is the diagonal of $$A$$ followed by the diagonal of $$D$$, so the product splits into $$\det(A)\det(D)$$.
+
+If $$A$$ is singular, its rows are dependent, so the top rows $$\begin{bmatrix}A&0\end{bmatrix}$$ of $$M$$ are dependent too. Then $$\det(M)=0=\det(A)\det(D)$$ by [Section 3](#3-a-singular-matrix-has-determinant-0), and the formula still holds:
+
+$$
+\begin{gather*}
+\boxed{\det\begin{bmatrix}A&0\\ C&D\end{bmatrix}=\det(A)\det(D)}
+\end{gather*}
+$$
+
 ## 5. Determinant As A Signed Volume Scaling Factor
 
 Define the signed volume formed by three vectors `u`, `v`, `w` as the [scalar triple product](https://ricojia.github.io/2017/03/11/math-cross-product/#scalar-triple-product):

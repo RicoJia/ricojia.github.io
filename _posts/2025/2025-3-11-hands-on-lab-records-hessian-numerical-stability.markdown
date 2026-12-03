@@ -163,10 +163,43 @@ $$
 
 So we first look at the determinant of $$H_w$$.
 
-Since $$T$$ is block triangular with identity matrices on its diagonal,
+$$T$$ is a [block triangular matrix](https://ricojia.github.io/2017/02/27/math-determinant/#42-block-triangular-matrices) $$\begin{bmatrix}A&0\\ C&D\end{bmatrix}$$, so we can find its determinant by row elimination:
 
 $$
-\det(T)=1.
+T=
+\begin{bmatrix}
+I_3&0\\
+-[\mathbf p]_\times&I_3
+\end{bmatrix}
+$$
+
+We can identify:
+
+$$
+A=I_3,\quad C=-[\mathbf p]_\times,\quad D=I_3
+$$
+
+Since $$A^{-1}=I_3$$, the elimination works immediately. Adding a combination of the top rows to the bottom rows does not change the determinant:
+
+$$
+R_{\text{bottom}}\leftarrow R_{\text{bottom}}+[\mathbf p]_\times R_{\text{top}}
+$$
+
+This gives:
+
+$$
+T'=
+\begin{bmatrix}
+I_3&0\\
+0&I_3
+\end{bmatrix}
+=I_6
+$$
+
+Consequently:
+
+$$
+\boxed{\det(T)=\det(I_6)=1}
 $$
 
 Also,
@@ -182,6 +215,7 @@ $$
 \det(H_w)
 &=\det(T^TH_lT)\\
 &=\det(T^T)\det(H_l)\det(T)\\
+&=\det(T)^2\det(H_l)\\
 &=\det(H_l).
 \end{aligned}
 $$
@@ -356,4 +390,3 @@ $$
 In other words, the sum of the eigenvalues grows quadratically with the distance from the origin, while their product remains constant.
 
 The largest eigen value would grow in O(r^2)!!
-
