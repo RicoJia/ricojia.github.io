@@ -398,6 +398,42 @@ This is why point-to-plane ICP can struggle in long, featureless corridors, even
 
 Expressing points in world coordinates can make the point-to-plane ICP Hessian nearly singular far from the origin. See the derivation in [3D SLAM Lab Records - 5: Hessian Numerical Stability](https://ricojia.github.io/2025/03/11/hands-on-lab-records-hessian-numerical-stability/).
 
+### Coarse-to-Fine Point-Plane ICP
+
+Point-to-plane ICP finds corresponding points, obtains the local plane associated with each target point, and minimizes the source point's perpendicular distance to that plane. A coarse-to-fine schedule runs it several times with a shrinking correspondence distance:
+
+1. **Increase the maximum correspondence distance.** This is the coarse stage of the coarse-to-fine search.
+2. This allows ICP to accept correspondences that are farther away:
+    - Some are correct correspondences.
+    - Some are incorrect point correspondences, but belong to the correct surface.
+    - Some belong to entirely different surfaces.
+
+    The objective is to increase the range of initial poses from which ICP can converge to the correct alignment (the **basin of convergence**). However, because of the incorrect correspondences, the coarse alignment may not converge to the optimal pose.
+3. **Decrease the maximum correspondence distance.** Use the coarse alignment as the initial estimate for the fine alignment. Since the clouds are now closer together, a smaller correspondence distance can reject more incorrect matches without sacrificing too many correct matches.
+4. Repeat until the finest scale is reached.
+
+<div style="text-align: center;">
+<p align="center">
+    <figure>
+        <img src="https://i.postimg.cc/yxCKj4Y5/Screenshot-from-2026-12-03-23-11-16.png" height="300" alt="Coarse-to-fine point-to-plane ICP"/>
+    </figure>
+</p>
+</div>
+
+**Important note:** even an incorrect point correspondence can produce a correct point-to-plane constraint.
+
+<div style="text-align: center;">
+<p align="center">
+    <figure>
+        <img src="https://i.postimg.cc/MTqHZQ1c/Screenshot-from-2026-12-03-23-31-01.png" height="300" alt="An incorrect point correspondence on the correct surface still gives a correct point-to-plane constraint"/>
+    </figure>
+</p>
+</div>
+
+This is one reason point-to-plane ICP can converge effectively even when the initial point correspondences are inaccurate. It is also why it struggles with translation along a [featureless hallway](#2d-example-corridor).
+
+**The goal of coarse alignment is not necessarily to find the correct points. It is to find enough geometrically meaningful surface correspondences to move the source cloud toward the correct pose.**
+
 ## Point-Line ICP
 
 The point-line ICP is mostly similar to the point-plane ICP, except that we need to adjust the error and Jacobians.
