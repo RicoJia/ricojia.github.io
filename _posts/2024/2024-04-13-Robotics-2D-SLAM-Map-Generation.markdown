@@ -86,6 +86,8 @@ Important parameters:
 
 ### Loop Closure
 
+For a 3D keyframe-based version of loop closure and pose graph optimization, see [3D SLAM Lab Records - 6: Pose Graph Backend](https://ricojia.github.io/2025/03/12/hands-on-lab-records-pose-graph-backend/).
+
 Say submap1 has world pose: T_w_m1, submap 2: T_w_m2. a particular scan is T_w_s. The transform between the two submaps are: T_m1_m2. In a pose graph, this is one "adjacent edge". 
 
 <div style="text-align: center;">
