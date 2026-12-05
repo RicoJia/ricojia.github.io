@@ -2,7 +2,7 @@
 layout: post
 title: C++ - [Concurrency 2] Conditional Variables, Jthread
 date: 2023-06-02 13:19
-subtitle: Conditional Variables, Jthread
+subtitle: Conditional Variables, Lost Wakeups, Jthread
 comments: true
 header-img: img/post-bg-unix-linux.jpg
 tags:
@@ -35,8 +35,71 @@ What actually happens
   lock(mutex)
    }
    // here it's still locked
-   do_stuff_1(); 
+   do_stuff_1();
    ```
+
+### Acquire the Mutex Before Notifying: The Lost Wakeup
+
+Say a worker thread waits until a stop is requested (`cv.wait` needs a `std::unique_lock`, not a `std::lock_guard`, because it has to unlock and relock the mutex):
+
+```cpp
+// Worker thread
+std::unique_lock<std::mutex> lock(m);
+cv.wait(lock, [&]() { return stoken.stop_requested(); });
+```
+
+And the main thread stops it like this:
+
+```cpp
+t.request_stop();
+cv.notify_all();
+t.join();
+```
+
+The stop flag is not protected by `m`, so this can happen:
+
+| Step | Worker thread | Main thread |
+| ---- | ------------- | ----------- |
+| 1 | Acquires mutex `m` | |
+| 2 | Checks predicate → `false` | |
+| 3 | Still holds mutex | `request_stop()` → flag is now `true` |
+| 4 | Still holds mutex | `notify_all()`: nobody is waiting yet, so it's lost |
+| 5 | Releases mutex and enters wait | |
+| 6 | Sleeps indefinitely | `join()` blocks forever |
+
+The notification arrived after the predicate check but before the worker started waiting, so the worker never sees it. This is a **lost wakeup**.
+
+The fix is to briefly acquire the mutex between setting the flag and notifying:
+
+```cpp
+t.request_stop();
+
+{
+    std::lock_guard<std::mutex> lock(m);  // empty critical section
+}
+
+cv.notify_all();
+t.join();
+```
+
+| Step | Worker thread | Main thread |
+| ---- | ------------- | ----------- |
+| 1 | Acquires mutex `m` | |
+| 2 | Checks predicate → `false` | |
+| 3 | Still holds mutex | `request_stop()` → flag is now `true` |
+| 4 | Still holds mutex | Tries to acquire mutex → blocked |
+| 5 | Atomically releases mutex and enters wait | |
+| 6 | Waiting | Acquires and releases mutex |
+| 7 | Waiting | `notify_all()` |
+| 8 | Wakes up, reacquires mutex, predicate → `true` | `join()` |
+| 9 | Exits | Join completes |
+
+The worker holds `m` from the predicate check until it is actually waiting (`wait` releases the mutex and starts waiting as one atomic step). So once the main thread gets the mutex, the worker is in one of two states:
+
+- It hasn't checked the predicate yet. Then it will see the flag as `true` and won't wait at all.
+- It is already waiting. Then `notify_all()` will wake it.
+
+Either way, the wakeup can't be lost. If the flag is a plain variable that you own, the simpler version of the same rule is to set it while holding the mutex. In C++20, `std::condition_variable_any::wait(lock, stoken, pred)` handles this for a `std::stop_token` for you.
 
 ## Jthread (C++20)
 

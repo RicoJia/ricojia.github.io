@@ -2,7 +2,7 @@
 layout: post
 title: C++ - [Concurrency 1] Multithreaded Programming
 date: '2023-06-01 13:19'
-subtitle: "`std::thread`, mutex, atomic_variables, Threading-Monitoring"
+subtitle: "`std::thread`, Data Race vs Race Condition, mutex, atomic_variables, Threading-Monitoring"
 comments: true
 header-img: "img/post-bg-unix-linux.jpg"
 tags:
@@ -70,6 +70,60 @@ In the context of multithreading, one example is to insert into a lock-free list
 Definition – The final value (or overall outcome) could be different depending on the relative timing / ordering of two or more threads that access the same data.
 
 Race conditions are likely NOT replicable under **a debugger**, or adding log statements. In those cases, debugging points or the additional log statements could mess up the timing required for the race conditions to happen. So they are also called a **Heisenbug**.
+
+### Data Race vs Race Condition
+
+These two terms sound alike, but they are different problems:
+
+- A **data race** is unsafe concurrent memory access: two threads access the same memory location without synchronization, and at least one of them writes. In C++ this is **undefined behavior**.
+- A **race condition** is broader: the result depends on the order in which operations happen. It doesn't have to cause undefined behavior, but it can give logically inconsistent results. A race condition can happen even when every individual operation is thread-safe, because the *sequence* of operations is not.
+
+**Data race:**
+
+```cpp
+int counter = 0;
+
+// Thread A
+counter++;
+
+// Thread B
+counter++;
+```
+
+`counter++` is a read, a modify, and a write. Both threads can read and write the same memory location without synchronization, which is undefined behavior. The fix is an atomic variable, `std::atomic<int> counter{0};`, whose `++` is a single indivisible read-modify-write.
+
+**Race condition without a data race:**
+
+```cpp
+std::atomic<int> balance{100};
+
+void withdraw() {
+    if (balance >= 80) {   // atomic load
+        balance -= 80;     // atomic read-modify-write
+    }
+}
+```
+
+If two threads call `withdraw()`, the balance can end up at `-60`:
+
+| Step | Thread A | Thread B | `balance` |
+| ---- | -------- | -------- | --------- |
+| 1 | `balance >= 80` → `true` | | 100 |
+| 2 | | `balance >= 80` → `true` | 100 |
+| 3 | `balance -= 80` | | 20 |
+| 4 | | `balance -= 80` | -60 |
+
+There's no data race, because each load and each subtraction is atomic. The bug is that check-then-act is two separate operations, and another thread can run in between. The fix is to make the check and the update one atomic step, either by holding a mutex around both or with a compare-exchange loop:
+
+```cpp
+void withdraw() {
+    int current = balance.load();
+    while (current >= 80 &&
+           !balance.compare_exchange_weak(current, current - 80)) {
+        // on failure, current is reloaded with the latest balance; retry
+    }
+}
+```
 
 Mitigation checklist
 
