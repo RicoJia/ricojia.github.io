@@ -365,6 +365,8 @@ Along a weak direction, $$\lambda_i \approx 0$$, so even a small $$\beta_i$$ (wh
 
 ### Step 1: Find the weak directions
 
+If you only care about translation, comparing translation and rotation eigenvalues directly mixes units. The [Schur complement](/2026/12/05/Schur-Complement-Translational-Degeneracy/) gives a 3×3 translation-only matrix that still accounts for rotation compensating translation.
+
 Pick an eigenvalue threshold $$\lambda_{th}$$. Directions with $$\lambda_i < \lambda_{th}$$ are treated as degenerate. Build a diagonal mask $$\mathbf{D}$$:
 
 $$
