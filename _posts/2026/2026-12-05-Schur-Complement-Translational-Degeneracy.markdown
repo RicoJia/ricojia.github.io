@@ -168,6 +168,16 @@ Essentially, we are subtracting the amount of translation information that is lo
 
 If $$H_{RR}$$ itself is singular, we can use the Moore–Penrose pseudoinverse $$H_{RR}^{+}$$ for the positive semidefinite Gauss–Newton Hessian.
 
+### When is $$H_{RR}$$ singular? Rotational degeneracy
+
+Rotational degeneracy does exist in practice. In these cases, rotating about some axis does not change the point-to-plane residuals:
+
+- **Only the floor plane is visible:** yaw is unconstrained, because rotating about the floor normal maps the plane onto itself.
+- **A round tunnel or pipe:** roll about the tunnel axis is unconstrained.
+- **Inside a sphere:** all three rotation directions are unconstrained.
+
+For the tunnel and the sphere, the degenerate rotation is about the tunnel axis or the sphere's center. If the sensor is not on that axis or at that center, the degenerate motion is a rotation combined with a translation, so it also shows up as coupled degeneracy in the Schur complement.
+
 ## 3. What does this mean?
 
 Recall:
