@@ -19,7 +19,7 @@ Middleware abstracts the complexity of managing communication, serialization, di
 - ROS1's middleware is TCPROS: it's a custom serialization format, a custom transport protocol as well as a custom central discovery mechanism
 
 - ROS2 uses an existing middleware interface, DDS. There are multiple DDS implementations. ROS has a unified interface for these implementations
-  - In DDS, each ROS 2 node is equivalent to a DDS "participant". There could be multiple ROS nodes in the same process. Each node is still a DDS participant
+  - Before Foxy, each ROS 2 node was its own DDS "participant". Since Foxy, all nodes in the same context (usually one process) share one participant. See [RTI Connext vs ROS 2 (rmw)](https://ricojia.github.io/2026/12/09/robotics-ROS2-rti-connext-vs-rmw/#1-start-up---participants-nodes-and-endpoints)
   - Under the hood, there are DDS datareader, datawriter, and DDS topics. They are not exposed to ROS users
 
 ```
