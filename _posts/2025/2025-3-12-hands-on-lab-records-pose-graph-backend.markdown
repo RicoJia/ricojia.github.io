@@ -160,22 +160,68 @@ Next, we **transform everything into the historical keyframe's frame**. The subm
 </p>
 </div>
 
-**Coarse alignment.** We reuse our common `PointToPlaneICP` implementation, with the candidate submap as the target and the wide query submap as the source. The initial guess is identity, because both submaps were already placed using their corrected poses. The aligner builds a KD-tree, estimates surface normals from 20 nearest neighbors, and runs coarse-to-fine ICP.
+**Optional NDT pre-alignment.** If `loop_use_ndt` is on (the code default), NDT first nudges the wide query submap onto the candidate submap. The loop is rejected if NDT doesn't converge, or if its fitness score is above `loop_fitness_ndt_threshold` (0.5). NDT returns a float matrix, so its rotation is re-orthonormalized with an SVD before ICP uses it. Both of our configs turn NDT off: the candidates are at most a few meters apart, so identity is usually good enough, and NDT can only make it worse by sliding along a corridor.
 
-**Rotation-only refinement.** The wide query submap spans many keyframes. If there is rotational drift across those keyframes, the wide submap itself is distorted. A rigid registration of a distorted submap gives a compromise orientation for the whole window, which may not be the best orientation for `kf1` specifically. So we refine only the rotation, using the local query submap around `kf1`.
+**Coarse alignment.** We reuse our common `PointToPlaneICP` implementation, with the candidate submap as the target and the wide query submap as the source. The initial guess is identity (or the NDT result), because both submaps were already placed using their corrected poses. The aligner builds a KD-tree and estimates a normal for every target point once, as the smallest PCA axis of its 20 nearest neighbors (`loop_normal_knn`). Then it runs coarse-to-fine ICP:
+
+- **Matching.** Each query point is moved by the current transform, and its nearest target point `q` is found. The pair is kept if this **point-to-point** distance is below the current scale. The gate is not the point-to-plane distance.
+- **Scales.** `loop_icp_scales = [1.0, 0.5, 0.2, 0.1]` m. Each scale runs Gauss-Newton until the step is below `1e-4`, or for at most `icp_max_iterations` (50) iterations. The wide 1 m scale lets a door frame or alcove that's a meter off still pull the fit along a corridor. The tight 0.1 m scale keeps the walls of a different pass from biasing the final result.
+
+<div style="text-align: center;">
+<p align="center">
+    <figure>
+        <img src="https://i.postimg.cc/sXQ97gvR/Screenshot-from-2026-11-11-15-55-48.png" height="300" alt="Coarse-to-fine correspondence scales"/>
+    </figure>
+</p>
+</div>
+
+**Residual and Jacobian.** Each pair contributes its distance to the target plane, with rotation first and translation second (left perturbation):
+
+$$
+\begin{gather*}
+e = \mathbf n^T (T\mathbf p - \mathbf q), \qquad J = \begin{bmatrix} (\mathbf p - \mathbf c) \times \mathbf n \\ \mathbf n \end{bmatrix}
+\end{gather*}
+$$
+
+Here `p` is the moved point and `c` is the rotation pivot. The pivot is the origin, which is `kf2`, except in the refinement below.
+
+**Solve.** Summed over all kept pairs:
+
+$$
+\begin{gather*}
+H = \sum J J^T, \qquad b = -\sum J e, \qquad (H + 10^{-9} I)\,\delta\mathbf x = b
+\end{gather*}
+$$
+
+The `1e-9 I` only keeps the solve from blowing up. It isn't a Levenberg-Marquardt damping term, and it isn't adapted.
+
+`H` splits into rotation and translation blocks:
+
+$$
+\begin{gather*}
+H = \begin{bmatrix} H_{rr} & H_{rt} \\ H_{tr} & H_{tt} \end{bmatrix}, \qquad H_{tt} = \sum \mathbf n \mathbf n^T
+\end{gather*}
+$$
+
+The two blocks have different units: `H_rr` carries m² (from the lever arm `p - c`), while `H_tt` has no units. So the eigenvalues of the full `H` can't be compared with each other, and the degeneracy gate below uses only `H_tt`.
+
+**Rotation-only refinement.** The wide query submap spans many keyframes. If there is rotational drift across those keyframes (a few degrees through a turn), the wide submap itself is distorted. A rigid registration of a distorted submap gives a compromise orientation for the whole window, which may not be the best orientation for `kf1` specifically. The wide submap still fixes *where* `kf1` is, which a short submap can't do in a corridor. So we run ICP again on the local query submap, with `loop_refine_icp_scales = [0.3, 0.1]` m, estimating **rotation only, about `kf1`**: the pivot `c` is `kf1`'s position, and only the top-left 3×3 block of `H` is solved, so `kf1` stays where the wide registration put it.
 
 ### Acceptance Gates
 
-To decide whether the loop closure is real, we apply several gates. Here is the config for a hallway map and an apartment map:
+All metrics are measured once more at the finest scale, after the last iteration. With the refinement, the RMSE and inlier ratio take the **worse** of the two runs (the max RMSE and the min inlier ratio). The translation eigenvalue comes from the wide run only. Here is the config for a hallway map and an apartment map, next to the code defaults:
 
-| Gate                               | Hallway  | Apartment |
-| ---------------------------------- | -------- | --------- |
-| ICP converged at the finest scale  | Required | Required  |
-| Maximum point-to-plane RMSE        | 0.06 m   | 0.06 m    |
-| Minimum inlier ratio               | 40%      | 40%       |
-| Minimum translation eigenvalue     | 0.03     | 0.03      |
-| **Maximum translation correction** | 4 m      | 1.5 m     |
-| Maximum rotation correction        | 180°     | 180°      |
+| Gate                               | Hallway  | Apartment | Code default |
+| ---------------------------------- | -------- | --------- | ------------ |
+| Maximum point-to-plane RMSE        | 0.06 m   | 0.06 m    | 0.3 m        |
+| Minimum inlier ratio               | 40%      | 40%       | 0 (off)      |
+| Minimum translation eigenvalue     | 0.03     | 0.03      | 0 (off)      |
+| **Maximum translation correction** | 4 m      | 1.5 m     | unbounded    |
+| Maximum rotation correction        | 180°     | 180°      | 180°         |
+
+- **RMSE** is the point-to-plane RMSE of the inliers, `sqrt(Σ e² / N_in)`.
+- **Inlier ratio** is the number of inliers over the number of query points.
+- **Correction limits** are checked afterwards, on the size of the ICP correction. A large jump means the registration slid. It matters because a small angle error grows with distance: 1° of yaw swings a corridor 20 m away by 0.35 m, which shows up as a double wall.
 
 #### Subtle point - the translation degeneracy gate
 
@@ -191,7 +237,7 @@ $$
 \lambda_{\min}\left(H_{tt}^{\text{normalized}}\right) \geq 0.03
 $$
 
-In a corridor, no normal points along the corridor axis, so the smallest eigenvalue is close to 0 and the candidate is rejected.
+The normals are unit length, so the trace of this matrix is 1 and its smallest eigenvalue lies in [0, 1/3]; 1/3 means the normals are spread evenly over all three directions. In a corridor, no normal points along the corridor axis, so the smallest eigenvalue is close to 0 and the candidate is rejected.
 
 <div style="text-align: center;">
 <p align="center">
@@ -217,6 +263,8 @@ LoopEdge {
     fitness_score;  // ICP RMSE
 };
 ```
+
+The ICP RMSE is kept on the edge as `fitness_score` for logging. It no longer scales the information matrix: the loop information comes only from the fixed standard deviations in [4.1](#41-constructing-the-graph).
 
 The edge is pushed into `loop_edge_queue_`. Importantly, the evaluator never modifies the graph or the keyframe poses directly. Only the optimizer does.
 
@@ -252,6 +300,8 @@ The optimization goal is:
 $$
 \min_{\{X_i\}} \sum_{(i,j)} \rho_{\text{Huber}}\left(e_{ij}^T \Omega_{ij}\, e_{ij}\right)
 $$
+
+The residual is ordered `[translation, rotation]`, because Sophus `log()` puts translation first, and the information matrix below follows the same order.
 
 We solve it with Levenberg-Marquardt. All Jacobians and state updates use the right perturbation, $$X_i \leftarrow X_i \exp(\delta\boldsymbol\xi_i^\wedge)$$.
 
@@ -334,3 +384,5 @@ In the supplied configurations, the map timer runs at 1 Hz. It rebuilds the map 
     </figure>
 </p>
 </div>
+
+**Is 6 point pairs enough for ICP?** Each ICP iteration stops if fewer than 6 pairs survive the distance gate (`if (count < 6) break;`). That only guarantees enough equations to count, not enough geometry: six pairs on one flat wall still leave `H` rank-deficient. A better check is full rank, e.g. `λ_min(H) / λ_max(H) > 1e-4` (the inverse of the condition number). Because of the mixed units above, though, that ratio depends on the scene's size. So either check `H_tt` and `H_rr` separately, or scale the rotation columns by a typical lever arm first. This is an open issue.
