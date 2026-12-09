@@ -124,3 +124,9 @@ The lock is released in any of these situations:
 - when you explicitly call `fcntl.flock(fd, fcntl.LOCK_UN)`
 - when the file descriptor is closed
 - when the process exits
+
+## CIFS
+
+CIFS (Common Internet File System) is a network file-sharing protocol (an early dialect of SMB). A CIFS mount lets you access files on a remote server as if they were local.
+
+- The catch: on a network interruption or server failure, processes that access the mount may be **blocked for a prolonged period of time**, because the kernel keeps waiting for the server to reply.
