@@ -139,3 +139,141 @@ $$
 Measurements that satisfy this condition are rejected.
 
 This test assumes neighboring beams observe the same locally smooth surface. At depth discontinuities, a large angular range derivative may instead come from neighboring beams observing different surfaces. Rejecting those measurements is also desirable for range-flow estimation.
+
+## IRLS (Iteratively Reweighted Least Squares)
+
+### Refresher: vector derivatives
+
+**Linear term:**
+
+$$
+\nabla_x(c^Tx)=c
+$$
+
+Since $$b^TAx=(A^Tb)^Tx$$:
+
+$$
+\boxed{\nabla_x(b^TAx)=A^Tb}
+$$
+
+We write it as $$A^Tb$$ because we want the final derivative to be a column vector.
+
+**Quadratic term:**
+
+$$
+\nabla_x(x^TMx)=(M+M^T)x
+$$
+
+If $$M$$ is symmetric, this is simply $$2Mx$$.
+
+### Ordinary least squares
+
+Each measurement gives one linear equation $$a_i^T x = b_i$$. Define the error
+
+$$
+e_i = a_i^T x - b_i
+$$
+
+Stacking all measurements gives $$Ax = b$$. We want to minimize
+
+$$
+(Ax - b)^T (Ax - b) = x^T A^T A x - 2b^T A x + b^T b
+$$
+
+Taking the derivative w.r.t. $$x$$ and setting it to zero:
+
+$$
+2 A^T A x - 2 A^T b = 0
+\quad\Rightarrow\quad
+x = (A^T A)^{-1} A^T b
+$$
+
+### Weighted least squares
+
+In weighted least squares, instead of treating each error equally, we add a weight to each error: $$\sum_i w_i e_i^2$$. With $$W = \operatorname{diag}(w_1, \dots, w_n)$$, the cost is
+
+$$
+(Ax - b)^T W (Ax - b) = x^T A^T W A x - 2 b^T W A x + b^T W b
+$$
+
+Since $$A^T W A$$ is symmetric and $$W^T = W$$, taking the derivative gives
+
+$$
+2A^T W A x - 2 A^T W b = 0
+\quad\Rightarrow\quad
+x = (A^T W A)^{-1} A^T W b
+$$
+
+### How do we determine the weights?
+
+We first set every weight $$w_i = 1$$ and solve for $$x_1$$. Then we can find the actual residuals $$e_i$$, update the weights, solve again, and repeat until convergence.
+
+In general, we want to downweight a residual $$e_i$$ if it's too large. So the total cost is
+
+$$
+J = \sum_i F(e_i)
+$$
+
+where $$F$$ is a "kernel function". Ordinary least squares is the special case $$F(e) = e^2/2$$.
+
+In RF2O, we use a Cauchy kernel function:
+
+$$
+F(e) = \frac{k^2}{2}\ln\left(1 + \frac{e^2}{k^2}\right)
+$$
+
+where $$k$$ is a tunable parameter. Compared to a quadratic kernel function, the Cauchy kernel grows only logarithmically for large errors, so outliers have much less influence on the solution.
+
+<div style="text-align: center;">
+    <p align="center">
+       <figure>
+            <img src="https://i.postimg.cc/GhjpM3dx/Screenshot-from-2026-12-09-09-31-10.png" height="300" alt="Cauchy kernel compared to a quadratic kernel"/>
+       </figure>
+    </p>
+</div>
+
+### From a kernel function to weights
+
+Take the derivative of $$J$$:
+
+$$
+\frac{\partial J}{\partial x} = \sum_i F'(e_i)\, a_i
+$$
+
+At the minimum, $$\sum_i F'(e_i)\, a_i = 0$$. Multiply and divide by $$e_i$$:
+
+$$
+\sum_i \frac{F'(e_i)}{e_i}\, e_i\, a_i = 0
+$$
+
+Define
+
+$$
+w_i = \frac{F'(e_i)}{e_i}
+$$
+
+Then the condition becomes $$\sum_i w_i\, e_i\, a_i = A^T W (Ax - b) = 0$$, which is exactly the weighted least-squares equation from above. This is how we achieve the Cauchy-penalized residuals in the form of weighted LS! The weights depend on $$x$$ through $$e_i$$, which is why we iterate.
+
+### Apply to the Cauchy loss
+
+$$
+F(e)=\frac{k^2}{2}\ln \left(1+\frac{e^2}{k^2}\right)
+$$
+
+Differentiate:
+
+$$
+F'(e)= \frac{k^2}{2} \cdot \frac{1}{1+\frac{e^2}{k^2}} \cdot \frac{2e}{k^2}
+$$
+
+Simplify:
+
+$$
+F'(e)=\frac{e}{1+\frac{e^2}{k^2}}
+$$
+
+Therefore:
+
+$$
+\boxed{ w(e)=\frac{1}{1+(e/k)^2} }
+$$
