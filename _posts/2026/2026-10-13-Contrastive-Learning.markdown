@@ -4,7 +4,7 @@ title: Deep Learning - Contrastive Learning
 date: 2026-10-13 13:19
 subtitle: InfoNCE Loss, Supervised Contrastive Learning (SupCon)
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-2.jpg"
 tags:
   - Deep Learning
   - Machine-Learning

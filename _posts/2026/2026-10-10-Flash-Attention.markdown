@@ -4,7 +4,7 @@ title: Deep Learning - Flash Attention
 date: 2026-10-10 13:19
 subtitle: IO-Aware Attention, Tiling, Online Softmax
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-2.jpg"
 tags:
   - Deep Learning
   - Machine-Learning

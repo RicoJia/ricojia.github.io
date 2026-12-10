@@ -4,7 +4,7 @@ title: "[ML] Soft Rounding - Differentiable Quantization for Neural Networks"
 date: 2026-08-08 13:19
 subtitle:
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-4.jpg"
 tags:
   - Machine Learning
 ---

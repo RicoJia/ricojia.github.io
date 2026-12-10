@@ -4,7 +4,7 @@ title: "[CUDA - 67 CUDA Inference Speedups"
 date: 2026-03-12 13:19
 subtitle: inference mode, jit tracing, cuda graphs, tensor rt, optimize_for_inference, warp
 comments: true
-header-img: img/post-bg-alibaba.jpg
+header-img: "img/post-bg-penguins-3.jpg"
 tags:
   - CUDA
 ---

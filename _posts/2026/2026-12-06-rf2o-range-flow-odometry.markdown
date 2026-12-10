@@ -4,7 +4,7 @@ title: "[Going Back To The Classics] RF2O: Range Flow Lidar Odometry"
 date: 2026-12-06 13:19
 subtitle: Range-Flow Constraint, Radial and Tangential Projections, Least Squares Twist Estimation
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-architecture-3.jpg"
 tags:
   - Robotics
   - SLAM

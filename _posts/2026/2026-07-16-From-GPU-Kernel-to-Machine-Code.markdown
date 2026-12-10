@@ -4,7 +4,7 @@ title: "[ML] From GPU Kernel to Machine Code"
 date: 2026-07-16 13:19
 subtitle: Triton, CUDA, PTX, and SASS
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-4.jpg"
 tags:
   - ML
 ---

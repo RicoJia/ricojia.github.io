@@ -3,7 +3,7 @@ layout: post
 title: "[ML] D-PCC Decoder Layers"
 date: 2026-02-06 13:19
 subtitle: isohedron, losses
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-1.jpg"
 tags:
   - Machine-Learning
 comments: true

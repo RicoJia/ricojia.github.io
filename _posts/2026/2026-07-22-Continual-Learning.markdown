@@ -4,7 +4,7 @@ title: "[ML] Continual Learning"
 date: 2026-07-22 13:19
 subtitle: LoRA, AdaBN
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-4.jpg"
 tags:
   - robotics
 ---

@@ -4,7 +4,7 @@ title: "[BEV] BEV Introduction: Tesla's Challenges and Architecture"
 date: 2026-04-05 13:19
 subtitle: "Why per-camera detection falls short, and how BEV solves it"
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-birds-3.jpg"
 tags:
   - Machine-Learning
 ---

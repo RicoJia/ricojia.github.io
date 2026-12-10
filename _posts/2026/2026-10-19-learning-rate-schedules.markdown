@@ -4,7 +4,7 @@ title: Deep Learning - Learning Rate Schedules
 date: 2026-10-19 13:19
 subtitle: Warmup, LambdaLR, Cosine Decay, Cosine Annealing, SGDR
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-2.jpg"
 tags:
   - Deep Learning
   - Machine-Learning

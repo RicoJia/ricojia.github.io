@@ -4,7 +4,7 @@ title: "[Robotics] Sonar Noise Analysis"
 date: 2026-07-10 13:19
 subtitle: phasor, rayleigh distribution, exponential distribution, gamma distribution, TVG simulation
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-beach-1.jpg"
 tags:
   - robotics
 ---

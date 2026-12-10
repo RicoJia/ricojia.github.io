@@ -3,7 +3,7 @@ layout: post
 title: "Robotics - [Jetson 2] Running the Orin: Power Modes, Benchmarking, and Pitfalls"
 date: '2026-10-04 00:00'
 subtitle: Power modes, sustained performance, memory reporting, Wifi, and how I burned a board
-header-img: "img/post-bg-unix-linux.jpg"
+header-img: "img/post-bg-beach-1.jpg"
 tags:
     - Jetson
     - CUDA

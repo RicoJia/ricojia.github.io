@@ -4,7 +4,7 @@ title: "[Robotics] Time Series Analysis Metrics"
 date: 2026-07-08 13:19
 subtitle: MAD
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-beach-1.jpg"
 tags:
   - Career Advice
 ---

@@ -4,7 +4,7 @@ title: "Model Parameter vs VRAM"
 date: 2026-03-05 13:19
 subtitle: VRAM
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-4.jpg"
 tags:
   - Machine-Learning
 ---

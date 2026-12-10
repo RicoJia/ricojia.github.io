@@ -4,7 +4,7 @@ title: "[BEV] Feature Pyramid Network"
 date: 2026-04-10 13:19
 subtitle: ""
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-birds-3.jpg"
 tags:
   - Machine-Learning
 ---

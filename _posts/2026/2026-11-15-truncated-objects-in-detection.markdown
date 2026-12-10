@@ -4,7 +4,7 @@ title: "[Robotics] Handling Truncated Objects In Detection"
 date: 2026-11-15 13:19
 subtitle: Truncation Ratio, Truncation Augmentation, Separate Metrics
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-birds-1.jpg"
 tags:
   - robotics
 ---

@@ -4,7 +4,7 @@ title: "RF2O Hands-On: Grazing-Angle Outlier Rejection"
 date: 2026-12-08 13:19
 subtitle: Incidence Angle, Angular Range Derivative, Rejecting Grazing-Angle Beams
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-architecture-3.jpg"
 tags:
   - Robotics
   - SLAM

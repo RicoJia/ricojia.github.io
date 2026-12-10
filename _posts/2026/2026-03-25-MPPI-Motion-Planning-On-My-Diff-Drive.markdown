@@ -4,7 +4,7 @@ title: MPPI And Motion Control On My Diff Drive
 date: 2026-03-25 13:19
 subtitle: Remote Claude Code Setup
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-beach-1.jpg"
 tags:
   - Machine-Learning
 ---

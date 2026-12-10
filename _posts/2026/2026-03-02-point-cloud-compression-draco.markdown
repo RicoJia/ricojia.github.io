@@ -4,7 +4,7 @@ title: "[Point Cloud Compression] Draco"
 date: 2026-03-02 13:19
 subtitle:
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-1.jpg"
 tags:
   - Machine-Learning
 ---

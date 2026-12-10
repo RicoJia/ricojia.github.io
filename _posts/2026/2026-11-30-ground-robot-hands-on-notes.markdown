@@ -4,7 +4,7 @@ title: "Ground Robot Hands-On Notes"
 date: 2026-11-30 13:19
 subtitle: Sensor Loss, Stationary Detection, Sensor Health Monitoring
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-beach-1.jpg"
 tags:
   - Robotics
   - SLAM

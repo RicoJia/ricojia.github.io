@@ -4,7 +4,7 @@ title: "[Point Cloud Compression] - Sampling"
 date: 2026-01-07 13:19
 subtitle: FPS (Furthest Point Sampling)
 comments: true
-header-img: img/post-bg-alibaba.jpg
+header-img: "img/post-bg-penguins-1.jpg"
 tags:
   - CUDA
 ---

@@ -4,7 +4,7 @@ title: Laplace Approximation
 date: 2026-05-17 13:19
 subtitle: From Hessian Curvature to Gaussian Uncertainty
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-aurora-2.jpg"
 tags:
   - Machine-Learning
 ---

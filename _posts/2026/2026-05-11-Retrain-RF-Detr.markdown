@@ -4,7 +4,7 @@ title: "[Robotics] Retrain RF DETR"
 date: 2026-05-11 13:19
 subtitle:
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-birds-1.jpg"
 tags:
   - Machine-Learning
 ---

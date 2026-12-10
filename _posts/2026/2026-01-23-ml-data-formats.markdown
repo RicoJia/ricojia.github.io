@@ -4,7 +4,7 @@ title: "[ML] Data Formats"
 date: 2026-01-23 13:19
 subtitle: Pickle, pth, onnx
 comments: true
-header-img: img/post-bg-alibaba.jpg
+header-img: "img/post-bg-penguins-4.jpg"
 tags:
   - ML
 ---

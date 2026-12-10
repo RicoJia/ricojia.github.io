@@ -4,7 +4,7 @@ title: "[Robotics] Two Paths from PyTorch to Fast GPU Inference"
 date: 2026-07-19 13:19
 subtitle: TensorRT, Torch Compile
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-beach-1.jpg"
 tags:
   - robotics
 ---

@@ -3,7 +3,7 @@ layout: post
 title: Robotics - [ROS2 Foundation] RTI Connext vs ROS 2 (rmw)
 date: '2026-12-09 14:30'
 subtitle: Participants, SPDP/SEDP Discovery, Native Connext Interop, Content Filtering, TypeObject, Parameter Endpoints
-header-img: "img/post-bg-os-metro.jpg"
+header-img: "img/post-bg-architecture-2.jpg"
 tags:
     - Robotics
     - ROS2

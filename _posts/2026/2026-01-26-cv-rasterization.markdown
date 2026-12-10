@@ -4,7 +4,7 @@ title: "[CV] Rasterization"
 date: 2026-01-26 13:19
 subtitle: Barycentric Coordinates
 comments: true
-header-img: img/post-bg-alibaba.jpg
+header-img: "img/post-bg-penguins-3.jpg"
 tags:
   - CV
 ---

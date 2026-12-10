@@ -4,7 +4,7 @@ title: Preintegration Lio
 date: 2026-05-09 13:19
 subtitle:
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-aurora-2.jpg"
 tags:
   - Machine-Learning
 ---

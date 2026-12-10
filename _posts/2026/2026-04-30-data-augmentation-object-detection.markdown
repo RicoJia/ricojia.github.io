@@ -4,7 +4,7 @@ title: Data Augmentation For Object Detection
 date: 2026-04-30 13:19
 subtitle: ""
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-birds-1.jpg"
 tags:
   - Machine-Learning
 ---

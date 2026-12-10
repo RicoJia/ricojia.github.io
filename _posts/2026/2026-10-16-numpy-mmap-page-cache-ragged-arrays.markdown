@@ -4,7 +4,7 @@ title: Deep Learning - Why 100 GB of NumPy Data Slowed Down Our ML Training
 date: 2026-10-16 13:19
 subtitle: NumPy Memory Mapping, Linux Page Cache, Swap, Pause and Resume, and Ragged Arrays
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-2.jpg"
 tags:
   - Deep Learning
   - Machine-Learning

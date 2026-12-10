@@ -4,7 +4,7 @@ title: NDT-Tightly-Coupled-Lio
 date: 2026-05-03 13:19
 subtitle: iEKF
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-aurora-2.jpg"
 tags:
   - Machine-Learning
 ---

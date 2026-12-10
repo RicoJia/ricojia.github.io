@@ -4,7 +4,7 @@ title: "[CUDA - 2] Introduction to CUDA Coding"
 date: 2026-01-14 13:19
 subtitle: CUDA Programming Hierarchy, Jetpack, MPS
 comments: true
-header-img: img/post-bg-alibaba.jpg
+header-img: "img/post-bg-penguins-3.jpg"
 tags:
   - CUDA
 ---

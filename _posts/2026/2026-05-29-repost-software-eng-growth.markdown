@@ -4,7 +4,7 @@ title: "[Career Advice] REPOST - What 16 years of software engineering taught me
 date: 2026-05-29 13:19
 subtitle: ""
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-universe-2.jpg"
 tags:
   - Career Advice
 ---

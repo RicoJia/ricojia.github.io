@@ -4,7 +4,7 @@ title: "[Robotics] 3D-shape-detection-from-point-clouds"
 date: 2026-07-13 13:19
 subtitle: BEV, Model Training Experience
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-beach-1.jpg"
 tags:
   - robotics
 ---

@@ -4,7 +4,7 @@ title: "[ML] Model Visualization"
 date: 2026-02-26 13:19
 subtitle: ONNX, Netron, Model Size
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-4.jpg"
 tags:
   - Machine-Learning
 ---

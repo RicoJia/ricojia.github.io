@@ -4,7 +4,7 @@ title: "[ML] Flow Matching"
 date: 2026-08-02 13:19
 subtitle: Optimal Transport, Concentration of Measures
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-4.jpg"
 tags:
   - robotics
 ---

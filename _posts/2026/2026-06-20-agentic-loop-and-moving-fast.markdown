@@ -4,7 +4,7 @@ title: "[Product Ideas] Agentic Loop and Moving Fast"
 date: 2026-06-20 13:19
 subtitle: ""
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-universe-2.jpg"
 tags:
   - Career Advice
 ---

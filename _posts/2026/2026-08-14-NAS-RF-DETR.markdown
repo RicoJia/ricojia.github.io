@@ -4,7 +4,7 @@ title: "[ML] Neural Architecture Search (NAS) in RF DETR"
 date: 2026-08-14 13:19
 subtitle:
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-birds-1.jpg"
 tags:
   - Machine Learning
 ---

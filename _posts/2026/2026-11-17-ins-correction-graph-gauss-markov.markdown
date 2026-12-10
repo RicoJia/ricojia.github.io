@@ -4,7 +4,7 @@ title: "[SLAM] INS Correction Graph With A Gauss-Markov Prior"
 date: 2026-11-17 13:19
 subtitle: Correction Nodes, Gauss-Markov Edges, Sonar Loop Closures, Stationary Variance, Information Matrix
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-aurora-2.jpg"
 tags:
   - SLAM
 ---

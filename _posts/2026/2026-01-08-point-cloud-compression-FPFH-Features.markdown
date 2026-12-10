@@ -3,7 +3,7 @@ layout: post
 title: "[ML] -Point-cloud-compression-2-FPFH-Features"
 date: 2025-01-08 13:19
 subtitle:
-header-img: img/post-bg-alibaba.jpg
+header-img: "img/post-bg-penguins-1.jpg"
 tags:
   - Machine-Learning
 comments: true

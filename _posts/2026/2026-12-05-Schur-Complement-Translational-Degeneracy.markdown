@@ -4,7 +4,7 @@ title: Why the Schur Complement Is a Better Indicator of Translational Degenerac
 date: 2026-12-05 13:19
 subtitle: Coupled Degeneracy, Schur Complement, Eigen-Decomposition, Degeneracy-Aware Fusion
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-aurora-2.jpg"
 tags:
   - Robotics
   - SLAM

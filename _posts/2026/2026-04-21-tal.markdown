@@ -4,7 +4,7 @@ title: Target Label Assignment (STAL)
 date: 2026-04-16 13:19
 subtitle: "TOOD"
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-birds-1.jpg"
 tags:
   - Machine-Learning
 ---

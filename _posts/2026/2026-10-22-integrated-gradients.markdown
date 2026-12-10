@@ -4,7 +4,7 @@ title: Deep Learning - Integrated Gradients
 date: 2026-10-22 13:19
 subtitle: A Step-by-Step Example with a Tiny Neural Network
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-2.jpg"
 tags:
   - Deep Learning
   - Machine-Learning

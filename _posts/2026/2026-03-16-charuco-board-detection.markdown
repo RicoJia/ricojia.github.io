@@ -4,7 +4,7 @@ title: Computer Vision - Charuco Board Detection
 date: '2026-03-16 13:19'
 subtitle: 
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-architecture-1.jpg"
 tags:
     - Deep Learning
 ---

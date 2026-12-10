@@ -4,7 +4,7 @@ title: Deep Learning - Truncated Normal Distribution
 date: 2026-10-16 14:19
 subtitle: Rejection Sampling, trunc_normal_, ViT Positional Embedding Initialization
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-penguins-2.jpg"
 tags:
   - Deep Learning
   - Machine-Learning

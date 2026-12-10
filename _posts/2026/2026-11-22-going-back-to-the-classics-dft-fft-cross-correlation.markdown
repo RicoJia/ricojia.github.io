@@ -4,7 +4,7 @@ title: "[Going Back To The Classics] DFT, FFT, Cross-Correlation"
 date: 2026-11-22 19:30
 subtitle: DFT, Inverse DFT, FFT Even-Odd Split, Twiddle Factors, Circular Cross-Correlation
 comments: true
-header-img: img/post-bg-infinity.jpg
+header-img: "img/post-bg-architecture-3.jpg"
 tags:
   - Signal Processing
 ---
