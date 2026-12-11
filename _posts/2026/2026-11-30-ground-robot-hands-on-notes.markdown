@@ -2,7 +2,7 @@
 layout: post
 title: "Ground Robot Hands-On Notes"
 date: 2026-11-30 13:19
-subtitle: Sensor Loss, Stationary Detection, Sensor Health Monitoring
+subtitle: Sensor Loss, Stationary Detection, ZUPT, Gyro Bias, Lidar Lever Arm, Nonholonomic Constraint, Sensor Health Monitoring
 comments: true
 header-img: "img/post-bg-beach-1.jpg"
 tags:
@@ -22,15 +22,97 @@ When all odometry sources have stopped, we should stop publishing odom. In the m
     </p>
 </div>
 
-## Stationary Detection and RF2O
+## Stationary Detection and Update
 
-We have a stationary detector. In RF2O, when the stationary detector is active, it returns early:
+### Stationary Detection
+
+We measured that when Mumble stands still, the accelerometer still vibrates, and the lidar is noisy as well. The EKF would integrate all these small velocities into drift. So here we use the IMU to determine when Mumble is stationary.
+
+When stationary, the accelerometer standard deviation is about 0.05 m/s². When driving on carpet, it's 0.3 m/s² or higher (05-26 bag). So with a threshold of 0.12 m/s², we can tell when the robot is stationary.
+
+<div style="text-align: center;">
+    <p align="center">
+       <figure>
+            <img src="/img/ground-robot/stationary-accel-vibration.svg" width="626" alt="Accelerometer: low vibration when stationary, high vibration when moving on carpet"/>
+       </figure>
+    </p>
+</div>
+
+1. We use a sliding window of 0.4 s, and find the mean and standard deviation of the accelerometer in there.
+    - The std is per axis (x, y, z). The largest of the three must be ≤ 0.12 m/s².
+2. A subtle point: Mumble could spin in place without producing significant chassis vibration. So we also check every gyro sample in the window:
+
+$$
+\begin{gather*}
+\|\omega_i\| \le 0.05 \text{ rad/s}
+\end{gather*}
+$$
+
+3. Another subtle point: the window may not be full yet, e.g. right after startup, or after the IMU timestamps jump back on a bag restart (the window is then cleared). So we require at least 3 samples, spanning at least 90% of the window (0.36 s).
+    - This is a span check only. A gap in the middle of the window is not detected.
+
+Parameters: `stationary_window_sec: 0.4`, `stationary_max_accel_std: 0.12`, `stationary_max_gyro: 0.05` (`mumble_odometry_node.yaml`).
+
+### Zero-Velocity Update (ZUPT)
+
+We update through an EKF observation instead of hard-resetting the velocity to 0. That way the covariance shrinks consistently with the state.
+
+The EKF state is `[x, y, yaw, vx, vy, wz]`. When the stationary detector returns true, on every IMU message the EKF receives the measurement
+
+$$
+\begin{gather*}
+z = [0, 0, 0]
+\end{gather*}
+$$
+
+of body velocity and yaw rate. Its observation model just picks those states out:
+
+$$
+\begin{gather*}
+h(x) = [v_x, v_y, \omega_z] \\
+\text{innovation} = z - h(x) = -[v_x, v_y, \omega_z]
+\end{gather*}
+$$
+
+With a covariance:
+
+$$
+\begin{gather*}
+R_{zero} = 10^{-4} I_3
+\end{gather*}
+$$
+
+- The third entry is the yaw rate `wz`, not `vz`. A ground robot has no `vz` state.
+- Units: (m/s)² for the velocities, (rad/s)² for the yaw rate (`zero_velocity_cov`).
+- The update is not outlier-gated: the detector already decided.
+
+While stationary, RF2O measurements are ignored entirely. The RF2O callback returns before the EKF predict:
 
 ```cpp
 if (stationary_detector_->stationary()) { return; }
 ```
 
-But when the vehicle starts moving, the IMU will show a non-stationary signal (especially in rotation, since it's more accurate), and RF2O will start moving again.
+This prevents noisy lidar velocity estimates from fighting against the zero-velocity update. When the vehicle starts moving, the IMU shows a non-stationary signal (especially the gyro in rotation, since it's more accurate), and RF2O updates resume.
+
+### Correct Gyro Bias
+
+$$
+\begin{gather*}
+\omega_{meas} = \omega_{true} + b + \text{noise}
+\end{gather*}
+$$
+
+When stationary, `ω_true = 0`, so the gyro reads its bias plus noise. Therefore, we can low-pass filter it to get the bias out (basically an exponential moving average, EMA):
+
+$$
+\begin{gather*}
+b_k = b_{k-1} + \alpha (\omega_{meas,k} - b_{k-1}) \\
+\alpha = \text{clamp}(\Delta t / \tau, 0, 1)
+\end{gather*}
+$$
+
+- `Δt` is the time since the previous IMU message. `τ` is `gyro_bias_time_constant: 2.0` s, so the bias follows over about 2 s and the noise averages out.
+- Only the z (yaw) bias is estimated, in `base_link`. Afterwards, every IMU yaw-rate update uses `ω_z - b`, also while moving.
 
 ## Lidar Velocity vs Base Velocity When Spinning in Place
 
@@ -59,6 +141,59 @@ $$
 - In 2D, `ω × r = ω (-r_y, r_x)`. For a lidar `r` ahead on x, this is `(0, ω r)`: purely sideways, which matches the green arrow above.
 - Spinning in place, `v_base = 0`, so RF2O's `v_lidar` is entirely the `ω × r` term. Without the correction, the EKF would think the robot is sliding sideways.
 - If the lidar is also yawed relative to `base_link`, first rotate `v_lidar` into the base frame, then subtract `ω × r`.
+- This is what `mumble_odometry_node.cpp` does: `v_base = v_base_rot - w_base.cross(p_base_to_rf2o_)`, with `r` looked up from TF.
+
+## Nonholonomic Constraint
+
+Mumble is a skid-steered robot: `base_link` does not slide sideways. Its ideal kinematic constraint is:
+
+$$
+\begin{gather*}
+\boxed{v_y^B = 0}
+\end{gather*}
+$$
+
+We add this as an observation (a pseudo-measurement) to the EKF whenever an RF2O observation comes in, right after the RF2O twist update.
+
+1. The innovation, the difference between the measurement and our current prediction, is:
+
+$$
+\begin{gather*}
+e = z - h(\mathbf{x}) = 0 - v_y
+\end{gather*}
+$$
+
+2. The measurement Jacobian is `H = ∂h/∂x`. Since `h(x) = v_y`, and the state is `[x, y, yaw, vx, vy, wz]`, we obtain:
+
+$$
+\begin{gather*}
+\boxed{H = \begin{bmatrix} 0 & 0 & 0 & 0 & 1 & 0 \end{bmatrix}}
+\end{gather*}
+$$
+
+3. For its covariance, we add a small artificial variance `R_nh = 0.0025` (m/s)², i.e. a std of 0.05 m/s (`nonholonomic_vy_cov`).
+    - Why not 0: real skid steering does slip sideways a little, e.g. in a turn. A small nonzero `R_nh` lets RF2O still move `vy` when the slip is real.
+4. Then the rest is just a regular Kalman update:
+
+$$
+\begin{gather*}
+S = H P H^T + R_{nh} \\
+K = P H^T (H P H^T + R_{nh})^{-1} \\
+\mathbf{x}^+ = \mathbf{x}^- + K e
+\end{gather*}
+$$
+
+Because the innovation is `-v_y`:
+
+$$
+\begin{gather*}
+\boxed{\mathbf{x}^+ = \mathbf{x}^- - K v_y}
+\end{gather*}
+$$
+
+- `K` is a full column, so pulling `vy` toward 0 also nudges any state correlated with it, e.g. `yaw` and `wz`.
+- The covariance update uses the Joseph form, `P = (I - KH) P (I - KH)^T + K R K^T`, to keep `P` symmetric and positive semi-definite.
+- The update is not outlier-gated. While stationary it doesn't run either, because the RF2O callback returns early and ZUPT already pins `vy` to 0.
 
 ## Future Improvements
 
