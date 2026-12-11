@@ -32,6 +32,34 @@ if (stationary_detector_->stationary()) { return; }
 
 But when the vehicle starts moving, the IMU will show a non-stationary signal (especially in rotation, since it's more accurate), and RF2O will start moving again.
 
+## Lidar Velocity vs Base Velocity When Spinning in Place
+
+Previously, all speeds were in the lidar frame. But the lidar is mounted ahead of `base_link`, so when the robot spins in place, the lidar moves on a circle around `base_link`.
+
+<div style="text-align: center;">
+    <p align="center">
+       <figure>
+            <img src="/img/ground-robot/lidar-lever-arm-spin.png" height="300" alt="Spinning in place: the lidar, ahead of base_link, moves sideways on a circle"/>
+       </figure>
+    </p>
+</div>
+
+1. From RF2O: because the lidar is spinning around `base_link`, RF2O sees a translational velocity of `ω * r`, sideways. It also sees the rotation `ω`.
+    - Yes, both. `ω` is the same for every point of a rigid body, so the lidar's `ω` is also the base's `ω`.
+    - Only the translation depends on where you measure it.
+2. Therefore, with `r` the lever arm from `base_link` to the lidar:
+
+$$
+\begin{gather*}
+v_{lidar} = v_{base} + \omega \times r \\
+v_{base} = v_{lidar} - \omega \times r
+\end{gather*}
+$$
+
+- In 2D, `ω × r = ω (-r_y, r_x)`. For a lidar `r` ahead on x, this is `(0, ω r)`: purely sideways, which matches the green arrow above.
+- Spinning in place, `v_base = 0`, so RF2O's `v_lidar` is entirely the `ω × r` term. Without the correction, the EKF would think the robot is sliding sideways.
+- If the lidar is also yawed relative to `base_link`, first rotate `v_lidar` into the base frame, then subtract `ω × r`.
+
 ## Future Improvements
 
 - Sensor health monitor
