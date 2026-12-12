@@ -1,12 +1,11 @@
 ---
 layout: post
-title: "[SLAM] UKF Intuition: Why It Can Beat EKF in Nonlinear Systems"
-date: 2026-12-11 15:19
+title: "Robotics Fundamentals - Unscented Kalman Filter (UKF) Intuition: Why It Can Beat EKF"
+date: '2024-03-15 14:19'
 subtitle: Unscented Kalman Filter, Sigma Points, Weights, A Worked x² Example, Prediction and Update
 comments: true
-header-img: "img/post-bg-aurora-2.jpg"
 tags:
-  - SLAM
+    - Robotics
 ---
 
 ## 1. The Problem With Linearizing

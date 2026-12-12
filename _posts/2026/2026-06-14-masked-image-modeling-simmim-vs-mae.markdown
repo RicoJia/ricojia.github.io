@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "[ML] Masked Image Modeling: SimMIM vs MAE"
-date: 2026-12-11 14:19
+date: 2026-06-14 13:19
 subtitle: Self-Supervised Pretraining, Mask Tokens, Visible-Only Encoder, Self-Attention Cost
 comments: true
 header-img: "img/post-bg-birds-1.jpg"

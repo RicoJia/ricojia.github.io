@@ -195,8 +195,35 @@ $$
 - The covariance update uses the Joseph form, `P = (I - KH) P (I - KH)^T + K R K^T`, to keep `P` symmetric and positive semi-definite.
 - The update is not outlier-gated. While stationary it doesn't run either, because the RF2O callback returns early and ZUPT already pins `vy` to 0.
 
+## Exact (ZOH) Integration vs Forward Euler
+
+The EKF's predict step (`mumble_odometry_node.cpp`, run on every IMU and RF2O message) uses forward Euler: it rotates the body-frame velocity by the yaw at the start of the step and moves in a straight line.
+
+$$
+\begin{gather*}
+x_{k+1} = x_k + (v_x \cos\psi - v_y \sin\psi)\, \Delta t \\
+y_{k+1} = y_k + (v_x \sin\psi + v_y \cos\psi)\, \Delta t \\
+\psi_{k+1} = \psi_k + \omega\, \Delta t
+\end{gather*}
+$$
+
+The alternative is exact integration under a zero-order hold (ZOH) of the body-frame velocity: hold `v_x`, `v_y` and `ω` constant over `Δt`, and integrate along the arc the robot actually drives. For `ω ≠ 0`:
+
+$$
+\begin{gather*}
+x_{k+1} = x_k + \frac{v_x}{\omega}\left(\sin\psi_{k+1} - \sin\psi_k\right) + \frac{v_y}{\omega}\left(\cos\psi_{k+1} - \cos\psi_k\right) \\
+y_{k+1} = y_k - \frac{v_x}{\omega}\left(\cos\psi_{k+1} - \cos\psi_k\right) + \frac{v_y}{\omega}\left(\sin\psi_{k+1} - \sin\psi_k\right)
+\end{gather*}
+$$
+
+It falls back to Euler as `ω → 0`.
+
+- I tried it: its performance is the same as Euler integration, so it's not worth adding.
+- Why: the two differ only by the heading change within one step. Euler's error per step is about `½ v ω Δt²`, i.e. Euler lags half a step of heading. With predicts at sensor rate, `Δt` is a few to tens of milliseconds, so this is sub-millimeter per step, far below RF2O's noise.
+
 ## Future Improvements
 
+- Look into missing RF2O messages: why they happen, and plot how often they happen.
 - Sensor health monitor
     - The stationary detector should be set to unknown, or something similar.
 
