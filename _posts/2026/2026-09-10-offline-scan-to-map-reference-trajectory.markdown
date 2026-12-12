@@ -1,10 +1,10 @@
 ---
 layout: post
-title: "2D Lidar Scan-to-Map Matching: Global Search and Gauss-Newton Refinement"
-date: 2026-12-11 13:19
+title: "[Mumble Robot] 2D Lidar Scan-to-Map Matching: Global Search and Gauss-Newton Refinement"
+date: 2026-09-10 13:19
 subtitle: Offline Tool Review, Truncated Signed Distance Field, Grid Search, Huber-Weighted Gauss-Newton, Motion Prior, Likelihood Field Score, Global Localizer Timeline
 comments: true
-header-img: "img/post-bg-beach-1.jpg"
+header-img: "img/post-bg-mountains-1.jpg"
 tags:
   - Robotics
   - SLAM

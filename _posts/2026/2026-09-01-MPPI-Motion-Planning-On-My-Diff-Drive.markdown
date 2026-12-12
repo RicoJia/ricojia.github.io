@@ -1,10 +1,10 @@
 ---
 layout: post
-title: MPPI And Motion Control On My Diff Drive
-date: 2026-03-25 13:19
+title: "[Mumble Robot] MPPI And Motion Control On My Diff Drive"
+date: 2026-09-01 13:19
 subtitle: Remote Claude Code Setup
 comments: true
-header-img: "img/post-bg-beach-1.jpg"
+header-img: "img/post-bg-mountains-1.jpg"
 tags:
   - Machine-Learning
 ---

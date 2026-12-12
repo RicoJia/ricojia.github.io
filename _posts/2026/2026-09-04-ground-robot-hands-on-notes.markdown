@@ -1,10 +1,10 @@
 ---
 layout: post
-title: "Ground Robot Hands-On Notes"
-date: 2026-11-30 13:19
+title: "[Mumble Robot] Ground Robot Hands-On Notes"
+date: 2026-09-04 13:19
 subtitle: Sensor Loss, Stationary Detection, ZUPT, Gyro Bias, Lidar Lever Arm, Nonholonomic Constraint, Sensor Health Monitoring
 comments: true
-header-img: "img/post-bg-beach-1.jpg"
+header-img: "img/post-bg-mountains-1.jpg"
 tags:
   - Robotics
   - SLAM

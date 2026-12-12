@@ -1,10 +1,10 @@
 ---
 layout: post
-title: "RF2O Hands-On: Grazing-Angle Outlier Rejection"
-date: 2026-12-08 13:19
+title: "[Mumble Robot] RF2O Hands-On: Grazing-Angle Outlier Rejection"
+date: 2026-09-07 13:19
 subtitle: Incidence Angle, Angular Range Derivative, Rejecting Grazing-Angle Beams, IRLS
 comments: true
-header-img: "img/post-bg-architecture-3.jpg"
+header-img: "img/post-bg-mountains-1.jpg"
 tags:
   - Robotics
   - SLAM
