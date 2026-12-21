@@ -2,7 +2,7 @@
 layout: post
 title: C++ - Namespace
 date: 2023-03-18 13:19
-subtitle: Anonymous Namespace
+subtitle: Nested Namespace, Anonymous Namespace, namespace detail
 comments: true
 header-img: img/post-bg-alitrip.jpg
 tags:
@@ -64,3 +64,25 @@ namespace {
 ```
 
 Anonymous namespaces should generally **not** be used in header files. Because every `.cpp` file that includes the header gets its own separate copy of the declarations inside the anonymous namespace.
+
+## Why `namespace detail`?
+
+So what do you do with helpers that have to live in a header, like the helpers of a template? A common choice is `namespace detail`. In C++ that name only means "internal to this header, don't call it": it's a convention (Boost uses `detail`, Eigen uses `internal`), not a language feature.
+
+```cpp
+// my_lib/geometry.hpp
+namespace my_lib {
+namespace detail {
+
+inline double wrap(double a) { return std::atan2(std::sin(a), std::cos(a)); }
+
+}  // namespace detail
+
+inline double angle_diff(double a, double b) { return detail::wrap(a - b); }
+
+}  // namespace my_lib
+```
+
+- Unlike an anonymous namespace, nothing is hidden. `my_lib::detail::wrap` still has external linkage, and any file that includes the header can call it. The compiler doesn't enforce anything.
+- What it buys you: the helper is out of the way of `my_lib::` (autocomplete, name clashes with user code), and readers know it can change without notice.
+- Functions defined in a header need `inline` (or to be templates), otherwise two `.cpp` files including it break the one-definition rule at link time.
