@@ -1,13 +1,14 @@
 ---
 layout: post
 title: "[Mumble Robot] RPLidar A1 Driver: Express Mode, Capsule Decoding and Sample Timing"
-date: 2026-09-13 13:19
+date: 2026-09-07 13:19
 subtitle: Express Capsules, Angle Correction, Sweep Start, Sample Time Line Fit, Gyro Deskewing, Line Snapping
 comments: true
 header-img: "img/post-bg-mountains-1.jpg"
 tags:
   - Robotics
   - SLAM
+  - mumble-robot
 ---
 
 ## Introduction

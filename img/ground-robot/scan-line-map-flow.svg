@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 260" width="100%" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#333">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+  </defs>
+  <rect width="860" height="260" fill="#fff"/>
+  <g stroke="#555" stroke-width="1.5" fill="#f4f6fa">
+    <rect x="10" y="50" width="200" height="70" rx="8"/>
+    <rect x="10" y="170" width="160" height="44" rx="8"/>
+    <rect x="215" y="170" width="160" height="44" rx="8"/>
+    <rect x="420" y="60" width="180" height="56" rx="8"/>
+    <rect x="650" y="60" width="200" height="56" rx="8"/>
+    <rect x="650" y="180" width="200" height="44" rx="8"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="110" y="74">lidar scan</text>
+    <text x="110" y="93" font-family="monospace" font-size="13">/scan/corrected</text>
+    <text x="110" y="111" font-size="12">(deskewed, line snapped)</text>
+    <text x="90" y="197">recorded /odom</text>
+    <text x="295" y="197">predict lidar pose</text>
+    <text x="510" y="84">point-to-line ICP</text>
+    <text x="510" y="103" font-size="12">vs map so far</text>
+    <text x="750" y="84">insert scan into map</text>
+    <text x="750" y="103" font-size="12">add points to their 2 cm cells</text>
+    <text x="750" y="207">map PNG / mp4, poses</text>
+    <text x="630" y="28" font-size="12">cell means near the pose, refreshed every 5 scans</text>
+  </g>
+  <g stroke="#555" stroke-width="1.5" fill="none" marker-end="url(#arrow)">
+    <path d="M210,88 L418,88"/>
+    <path d="M170,192 L213,192"/>
+    <path d="M375,192 Q400,192 405,150 Q410,110 418,104"/>
+    <path d="M600,88 L648,88"/>
+    <path d="M750,116 L750,178"/>
+    <path d="M750,60 Q750,38 690,38 L560,38 Q510,38 510,58"/>
+  </g>
+</svg>

@@ -1,13 +1,14 @@
 ---
 layout: post
 title: "[Mumble Robot] RF2O Hands-On: Grazing-Angle Outlier Rejection"
-date: 2026-09-07 13:19
+date: 2026-09-10 13:19
 subtitle: Incidence Angle, Angular Range Derivative, Rejecting Grazing-Angle Beams, IRLS
 comments: true
 header-img: "img/post-bg-mountains-1.jpg"
 tags:
   - Robotics
   - SLAM
+  - mumble-robot
 ---
 
 This post collects practical notes from implementing RF2O. For the derivation of the range-flow equation itself, see [RF2O: Range Flow Lidar Odometry](/2026/12/06/rf2o-range-flow-odometry/).

@@ -2,13 +2,68 @@
 layout: post
 title: "[Mumble Robot] Ground Robot Hands-On Notes"
 date: 2026-09-04 13:19
-subtitle: Sensor Loss, Stationary Detection, ZUPT, Gyro Bias, Lidar Lever Arm, Nonholonomic Constraint, Sensor Health Monitoring
+subtitle: Runtime Speed And Delays, Sensor Loss, Stationary Detection, ZUPT, Gyro Bias, Lidar Lever Arm, Nonholonomic Constraint, Sensor Health Monitoring
 comments: true
 header-img: "img/post-bg-mountains-1.jpg"
 tags:
   - Robotics
   - SLAM
+  - mumble-robot
 ---
+
+## How Fast Things Are
+
+If you ever care about runtime speed. Below, a speed command follows the path through the robot until it shows up in `/odom`. Delays were measured on bag 2, with the commanded speed (`/wheel_speeds`) as time zero. The analysis script isn't in the repo, so those numbers are from my notes.
+
+### The Path Of One Speed Command
+
+1. The motor controller sends the command to the motors (`/cmd_vel` → `/wheel_speeds` → UART).
+    - The controller runs at 23 Hz (unverified, I couldn't find where it came from).
+    - The wheels respond about **100 ms** after the command. That's physical: motor and drive train, not software.
+2. The IMU streams to the EKF at 124 Hz (measured; the driver asks for `data_interval_ms: 8`, i.e. 125 Hz).
+    - The EKF predicts on every IMU message, so its state moves in ~8 ms steps.
+    - Predict is constant velocity: position moves by `v Δt`, but `v` itself doesn't change. The IMU only corrects yaw rate.
+    - Therefore, between scans the EKF's forward speed is frozen.
+3. The lidar finishes a turn about every **145 ms** (~6.9 scans/s). Only then does the point-to-line ICP (PL-ICP) scan odometer turn it into a speed (`/icp/twist`).
+    - That speed, read at its own stamp, follows the command by **110 ms**. So the lidar sees the change only 10 ms after the wheels.
+    - But the message only exists once the turn is complete, ~145 ms after the moment it describes.
+    - Wallfit scan matching takes 3.5 ms on my laptop vs 28 ms on the Pi 4 (unverified, no source found). Either way it's small next to the 145 ms turn.
+4. The EKF updates with that speed when the message arrives.
+    - The observation update itself takes microseconds (unverified).
+    - It applies the speed as current: the filter isn't rewound to the scan's stamp.
+5. The EKF publishes `/odom` at 20 Hz (`ekf_rate_hz: 20.0`), stamped with its latest predict time.
+    - Its speed follows the command by **380 ms**. So the EKF adds about 270 ms on top of PL-ICP's 110 ms:
+        - ~145 ms from step 3-4: the scan arrives one turn late and is used as if it were current.
+        - ~72 ms from step 2: each speed is held for one 145 ms scan gap, which is half a gap late on average.
+        - ~50 ms left over for the filter smoothing (380 − 110 − 145 − 72).
+    - Therefore, the fix is to predict speed from the motor command (or the accel) between scans, so step 2 stops freezing the speed.
+
+### What The IMU Acceleration Looks Like
+
+Measurement: while driving, the forward accelerometer reads about 1.2 m/s² RMS. The sensor's spec noise is about 0.02 m/s² (2 mg, `accel_variance: 3.8e-4` in `phidget1044.yaml`). So roughly 99% of what we see is vibration from the robot.
+
+Where that vibration power sits:
+
+| Band | Share |
+|---|---|
+| 0–2 Hz | 14% |
+| 2–5 Hz | 10% |
+| 5–10 Hz | 27% |
+| 10–20 Hz | 36% |
+| 20–63 Hz | 13% |
+
+There's a strong peak at ~10.3 Hz that doesn't move with speed. A wheel would shift with speed, so it's probably the frame or the IMU mount resonating.
+
+Therefore, before the accel can help the fix above:
+
+1. Fix the mount: stiff, or on a foam pad. This likely is the biggest win, because it removes the 10 Hz ringing at the source (see [Physical IMU Damping](#physical-imu-damping)).
+2. Low-pass filter the accelerometer before the EKF uses it. Real acceleration is mostly a few Hz, and 76% of the vibration is above 5 Hz.
+    - 5 Hz is the sweet spot: noise drops from 1.20 to 0.55 m/s² for about 64 ms of delay (filter lag: the filtered signal lags the real one by ~64 ms, roughly where a step response gets halfway). That's still well under the EKF's 380 ms.
+    - Even filtered, the accel predicts the next 150 ms of speed change no better than the motor command (correlation 0.61 vs 0.59). So it's a side input, not a replacement for the command.
+3. Use the Phidget's own timestamps. The driver stamps each message on arrival (`this->now()`; the Phidget `timestamp` argument is ignored), so the spacing jitters 5.8–10.2 ms instead of a steady 8 ms.
+4. Remove gravity leaking in from tilt. It's small on a flat floor.
+
+What this does NOT cover: none of these fixes are in the code yet. Today the EKF uses the accelerometer only for standstill detection, and it never uses the motor command.
 
 ## Loss of Sensors
 

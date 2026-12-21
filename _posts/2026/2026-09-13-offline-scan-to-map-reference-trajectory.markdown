@@ -1,13 +1,14 @@
 ---
 layout: post
 title: "[Mumble Robot] 2D Lidar Scan-to-Map Matching: Global Search and Gauss-Newton Refinement"
-date: 2026-09-10 13:19
-subtitle: Offline Tool Review, Truncated Signed Distance Field, Grid Search, Huber-Weighted Gauss-Newton, Motion Prior, Likelihood Field Score, Global Localizer Timeline
+date: 2026-09-13 13:19
+subtitle: Offline Tool Review, Truncated Signed Distance Field, Grid Search, Huber-Weighted Gauss-Newton, Motion Prior, Likelihood Field Score, Global Localizer Timeline, Backend-Free Map Builder
 comments: true
 header-img: "img/post-bg-mountains-1.jpg"
 tags:
   - Robotics
   - SLAM
+  - mumble-robot
 ---
 
 ## Introduction
@@ -580,3 +581,88 @@ Both grid search and Gauss-Newton refinement are performed for every scan in the
 - Each reference pose gets two quality metrics: the RMS of `D` over all endpoints, and the inlier fraction (endpoints with `|D| < 10` cm, i.e. within 10 cm of a surface).
 - Poorly fitted poses are excluded from the comparisons, but they stay in the trajectory and still seed the next scan.
 - The reference trajectory is used to score odometry and the global localizer. The tool never uses RF2O, EKF, IMU, or the localizer's poses, so it is an independent reference.
+
+## Building A Map Without A Backend: `scan_line_map.py`
+
+This second offline tool shows how clean a map the lidar scans alone can give, with only a front end: no loop closure, no pose graph. So whatever stays blurry in its map is drift. Verified against branch `MUMB-6/fix3-offline-2D-slam` (`d730ae0`).
+
+Arch:
+
+<div style="text-align: center;">
+<p align="center">
+    <figure>
+        <img src="/img/ground-robot/scan-line-map-flow.svg" height="260" alt="scan_line_map flow: /scan/corrected and the predicted lidar pose from /odom feed point-to-line ICP against the map so far; the scan is inserted into 2 cm cells, whose means become the next match target; the output is a map PNG, mp4 and poses"/>
+    </figure>
+</p>
+</div>
+
+```
+python3 analysis-tools/scan_line_map.py --input-bag bags/static_bag-N --out /tmp/maps --video
+```
+
+1. Retrieve the scan and odometry.
+    1. `load_scans_and_odometry` just reads the scan topic (`/scan/corrected`), the odom topic (`/odom`) and the first-seen `/tf`, `/tf_static` transform of each frame.
+    2. No mid-turn time `t_mid = t_start + T/2` here: `scan_corrector` already stamps `/scan/corrected` at mid-turn, so we take the odom row nearest that stamp (no interpolation).
+2. Get the lidar mount pose: `mount_pose` chains the first-seen TFs from `base_link` to the scan frame. If the chain is missing, it warns and uses identity.
+3. Build the map (`build_map`, per scan).
+    1. Ranges → lidar-frame points, keeping finite returns between 0.15 and 12 m.
+    2. The first scan is not matched: it is placed at the origin, so the map frame is the first scan's lidar pose.
+    3. Predict the lidar pose from the odometry's motion since the last scan:
+
+        $$
+        \begin{gather*}
+        T_{k} = T_{k,odom} \, T_{mount}, \quad \Delta T = T_{k-1}^{-1} T_{k}, \quad pose_k = pose_{k-1} \, \Delta T
+        \end{gather*}
+        $$
+
+        - `T_k` is the lidar pose in the odom frame. Only the odometry's relative motion is used, applied to our previous matched pose, so each ICP correction carries forward instead of being overwritten by the odometry's own drift.
+    4. `MatchTarget`: what the scan is matched to.
+        - Default: the map's cell means within 8 m of the predicted pose. The target is rebuilt every 5 scans, so in between, the 8 m crop is still around the pose from the last rebuild.
+        - With `--match-recent-scans`: the raw points of the last 20 scans, rebuilt every scan.
+        - Use a k-d tree (OpenCV FLANN) to find the 7 nearest neighbors of each target point (including itself). Then find the eigenvectors of their covariance: the smallest one is the line normal `n`, the direction across the local wall.
+    5. `match_point_to_line`: find the nearest target points, get the line Jacobian, weights and Hessian, then step. Up to 20 iterations:
+        1. Drop matches at 30 cm or more, or at or above `max(5 cm, 80th percentile)` of this iteration's match distances. So while the scan is still off (80th percentile above 5 cm), the worst 20% are dropped; once it fits, everything under 5 cm is kept. Stop if fewer than 20 are left.
+        2. Residual, Jacobian and Cauchy weights at 2 cm, with `q` the scan point moved by the current pose and `p` its nearest target point:
+
+            $$
+            \begin{gather*}
+            r = n \cdot (q - p), \quad J = \begin{bmatrix} n_x & n_y & n_y q_x - n_x q_y \end{bmatrix}, \quad w = \frac{1}{1 + (r / 0.02)^2}
+            \end{gather*}
+            $$
+
+            - The third Jacobian entry: a small yaw `δθ` applied on the left moves `q` by `δθ (-q_y, q_x)`, and its component along `n` is `n_y q_x - n_x q_y`.
+            - Point-to-line, not point-to-point: a point may slide along the wall at no cost, so the sparse scan doesn't get pulled toward wherever the map happens to have points.
+        3. Solve and step:
+
+            $$
+            \begin{gather*}
+            H = J^T W J + 10^{-6} I, \quad step = -H^{-1} J^T W r, \quad pose = step \cdot pose
+            \end{gather*}
+            $$
+
+            - The step is applied on the left, i.e. in the map frame, matching the Jacobian. Stop when the step's largest entry (meters or radians) is under `1e-4`.
+    6. Add the points: `CellMap` keeps the sum and count of the points in each 2 cm cell. The cell means are the match target, not what's drawn.
+4. Save the map: `<bag>_<map|recent>.png`, `.poses.npy` (the lidar poses), and an mp4 with `--video`.
+    1. Map sharpness, printed in the title: the occupied 2 cm cell count (fewer for the same points: sharper), and the median wall thickness.
+        1. Randomly draw 20000 world points (all scans' raw points, not cell means; seed 0).
+        2. For each, retrieve its 30 nearest neighbors (including itself).
+            - So this is local: with thousands of scans, these 30 sit in a patch a few mm across, so a doubled wall 10 cm apart can still look thin. The cell count catches that better. (Unverified, reasoned from point density.)
+        3. Get the centroid of these 30 points.
+        4. Calculate their covariance matrix (divided by 30).
+        5. `σ_wall = sqrt(λ_min)`: the RMS spread across the wall. It is a standard deviation, not the full thickness.
+        6. Return the median over the 20000 points.
+    2. `draw_map` returns a **lidar hit-density map**.
+        1. It simply renders the hits per 2 cm cell, plus the lidar path in orange. White = no hits, darker = more hits. The extent is the 0.5–99.5 percentile of the points plus 30 cm, so far strays are cut off.
+        2. The intensity is
+
+            $$
+            \begin{gather*}
+            255 \cdot \left(1 - \text{clip}\left(\frac{\log(1 + hits)}{s}, 0, 1\right)\right), \quad s = \log(1 + p_{97})
+            \end{gather*}
+            $$
+
+            - `p_97` is the 97th percentile of the nonzero hit counts, so the busiest 3% of cells are fully black, and the log keeps a wall seen once from vanishing next to one seen a thousand times.
+        3. With `--video`, the scans are added to a video: one frame every 4 scans, 24 fps, the current scan as blue dots, and the final map held for 2 s. `s` is recomputed every frame, so the gray scale shifts while the map grows.
+    3. White cells could be free or unknown. There is no ray tracing, free-space clearing, or occupancy probability update: this is not an occupancy grid.
+
+What it does NOT do: loop closure or any backend. Matching against the map, rather than only the last 20 scans, lines a revisit up with the first visit only while the drift is smaller than the wall spacing.
