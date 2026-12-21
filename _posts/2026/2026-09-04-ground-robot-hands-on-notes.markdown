@@ -114,6 +114,23 @@ $$
 - `Δt` is the time since the previous IMU message. `τ` is `gyro_bias_time_constant: 2.0` s, so the bias follows over about 2 s and the noise averages out.
 - Only the z (yaw) bias is estimated, in `base_link`. Afterwards, every IMU yaw-rate update uses `ω_z - b`, also while moving.
 
+## Physical IMU Damping
+
+The carpet vibration above (0.3 m/s² std or more) raises the question: should the IMU be mechanically isolated? What other platforms do:
+
+- Drones:
+    - [PX4](https://docs.px4.io/main/en/assembly/vibration_isolation#overview) and ArduPilot both recommend foam, gel or wire-rope mounts for the flight controller, and logging vibration levels so you can check them.
+    - Propellers spin at 50–300 Hz, far above the frequencies the vehicle actually moves at. So a soft mount can remove the vibration without affecting the real motion.
+    - As a last resort, [PX4 recommends changing the software filters](https://docs.px4.io/main/en/config_mc/filter_tuning).
+- Cars and survey vehicles with high-grade IMUs: engineered isolators, tuned to the vehicle.
+- Quadrupeds: rigid body mounting, sometimes isolation.
+- Wheeled robots, the usual practice:
+    - Mount the IMU rigidly, on the stiffest part of the chassis: not on a mast, a thin plate or a long bracket, which ring at their own resonance.
+    - Mount it near the center of rotation. An IMU at lever arm `r` from the rotation center also measures the turning acceleration, `ω² r` toward the center plus `α × r` when the turn rate changes. That may be part of the 12–31% accelerometer scale error we saw.
+    - Use filtering and sensor fusion (wheel odometry, lidar) instead of isolation. Most ground robots use the accelerometer only for tilt or standstill, so the vibration rarely matters.
+
+Our EKF uses the accelerometer only for standstill detection: it isn't integrated, and it isn't used for tilt. So for us, vibration only matters through the 0.12 m/s² stationary threshold, which it is well above when driving.
+
 ## Lidar Velocity vs Base Velocity When Spinning in Place
 
 Previously, all speeds were in the lidar frame. But the lidar is mounted ahead of `base_link`, so when the robot spins in place, the lidar moves on a circle around `base_link`.
