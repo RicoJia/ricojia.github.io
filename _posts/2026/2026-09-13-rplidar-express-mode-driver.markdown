@@ -2,7 +2,7 @@
 layout: post
 title: "[Mumble Robot] RPLidar A1 Driver: Express Mode, Capsule Decoding and Sample Timing"
 date: 2026-09-13 13:19
-subtitle: Express Capsules, Angle Correction, Sweep Start, Sample Time Line Fit, Gyro Deskewing
+subtitle: Express Capsules, Angle Correction, Sweep Start, Sample Time Line Fit, Gyro Deskewing, Line Snapping
 comments: true
 header-img: "img/post-bg-mountains-1.jpg"
 tags:
@@ -33,6 +33,8 @@ Two kinds of code numbers show up here, and they overlap, so don't mix them up:
 - **Answer types** label what the lidar sends back. In [`sl_lidar_cmd.h`](https://github.com/Slamtec/rplidar_sdk/blob/master/sdk/include/sl_lidar_cmd.h), the answer carrying the 84-byte packets of 32 samples ("capsules") is `0x82`.
 - **Commands** are what we send. Express scan is `0x82` (firmware 1.17+), and asking for the mode list (`GET_LIDAR_CONF`) is `0x84` (firmware 1.24+).
 - In our driver: `CMD_EXPRESS_SCAN = 0x82`, `RESP_EXPRESS_SCAN = 0x82`, and `EXPRESS_MODE_ID = 1` (`rplidar_serial_driver.hpp`). The firmware minimums are from the SDK, not checked on the robot.
+
+---
 
 ## How The Lidar Streams
 
@@ -82,6 +84,8 @@ There is a fixed sideways offset `b` between the laser emitter and the spin axis
     - The 8.05° part is a second, fixed offset: the angle between the head's zero mark and where the beam actually points. So `correction ≈ 8.05° − δ`.
 - What if we skip the correction? The whole scan rotates by about 7.5° (about 40 cm sideways at 3 m). Shapes also bend, because near and far points get rotated by different amounts (4.1° at 0.4 m vs 7.75° far away).
 
+---
+
 ## Capsule Layout
 
 Each capsule is:
@@ -94,7 +98,9 @@ A capsule's start angle is larger than the last one's, until it passes 360° and
 
 In the SDK, this layout is [defined here](https://github.com/Slamtec/rplidar_sdk/blob/99478e5fb90de3b4a6db0080acacd373f8b36869/sdk/include/sl_lidar_cmd.h#L200-L221). Our decoder is `ExpressCapsuleDecoder` in `mumble_drivers/include/mumble_drivers/rplidar_driver.hpp`.
 
-## Decoding A Capsule, Step By Step
+---
+
+## Step 1: Decoding A Capsule
 
 1. **Find where a capsule starts.**
     - Byte 0's top 4 bits are always `0xA` and byte 1's are always `0x5`.
@@ -156,7 +162,9 @@ In the SDK, this layout is [defined here](https://github.com/Slamtec/rplidar_sdk
     - The node (`rplidar_node.cpp`) puts the samples into 720 half-degree bins (about one sample per bin) and publishes `/scan/raw`.
         - Returns outside the range limits are dropped. If two samples land in one bin, the closer one is kept.
 
-## Estimating Each Sample's Time
+---
+
+## Step 2: Estimating Each Sample's Time
 
 We fit a line to capsule arrivals over the last 256 capsules (about 2 s). This is `SampleTimeEstimator` in `rplidar_driver.hpp`.
 
@@ -195,6 +203,8 @@ The bins are spaced by `time_increment = ±scan_time / 1440`.
 
 `/scan/deskewed` is stamped at mid-turn with `time_increment = 0`, because every point has already been moved to that moment (see the deskewing section below).
 
+---
+
 ## Before And After
 
 Standard on `main` vs Express, robot still, 20 s per mode:
@@ -215,7 +225,9 @@ Standard on `main` vs Express, robot still, 20 s per mode:
 
 Note: the 6.94 scans/s here would mean 144 ms sweeps, but the 10 s sweep-start recording above shows about 168 ms sweeps (about 6 turns/s, 19 capsules per turn). The two recordings may have had different motor speeds; I haven't checked.
 
-## Deskewing With The Gyro
+---
+
+## Step 3: Deskewing With The Gyro
 
 We are moving motion distortion correction (deskewing) into the lidar driver, using the IMU gyro. Here is an example.
 
@@ -353,6 +365,47 @@ Finally, we publish the scan. The driver now publishes two topics:
 `time_increment` is 0 for `/scan/deskewed` because all its points are as seen at one time, so the scan odometer and the localizer don't deskew it again.
 
 For bag replays, `scan_deskew_node` does the same deskewing on a recorded `/scan/raw`. The bag no longer has the individual samples, so it takes each return at its bin's center angle and bin time.
+
+---
+
+## Step 4 (After The Driver): Line Snapping
+
+Line snapping runs after deskewing, in both the ICP odometer and the localizer (`snap_lines` in `icp_odometer.yaml`, `snap_scan_lines` in `mumble_global_localizer.yaml`, both on). It's `snap_ranges_to_lines` in `mumble_utils/scan_line_snap.hpp`, checked against `97c0a2a` on branch `MUMB-6/fix2-line-snapping`.
+
+Why: range noise makes a straight wall come out as a band about 1–1.5 cm thick. Snapping moves the returns on a straight wall onto one line. It runs after deskewing, so the lines land where the walls are.
+
+1. **Get laser-frame points:** `p_i = [r cos θ, r sin θ]`. Bins with no return (0, negative or NaN) are skipped and pass through unchanged.
+2. **Separate objects.** Before fitting any line, we cut the scan into pieces, so a door edge or a chair in front of a wall isn't joined to the wall.
+    - We compute the distance `d` between neighboring returns. If `d > max(0.08 m, 4 r Δθ)`, a new piece starts.
+    - `Δθ` is the angle between those two returns, so empty bins between them count, and `r` is the range of the second return. `r Δθ` is the spacing between neighboring beams at that range.
+    - The threshold grows with range, so it works for near and far objects alike. Pieces with fewer than 5 returns are dropped.
+3. **Split into straight runs (Ramer–Douglas–Peucker).**
+    - We draw the chord from the first return of a piece to its last, then find the return farthest from that chord.
+    - If it's off by more than the tolerance, we split there and repeat on both halves. The two halves share the split return.
+    - Tolerance = `max(0.02 m, 0.01 r̄)`, where `r̄` is the run's mean range. So it's 2 cm up to 2 m and 10 cm at 10 m, growing with range like the range noise.
+4. **Fit a line to each straight run** by 2D PCA (orthogonal least squares): the line goes through the run's mean, along the main axis of its scatter.
+5. **Reject unreliable lines and outliers.**
+    - A run with fewer than 5 returns, or under 12 cm long along the fitted line, isn't a line.
+    - Next, we drop returns farther from the line than their own tolerance (corner or edge returns of the next surface), then refit on the rest. That refit still needs at least 5 returns.
+6. **Snap each point onto the line along its own beam**, because the beam angle is exact and the range is the noisy part. With `n` the line's unit normal, `c` a point on the line (its center) and `u` the beam's unit direction:
+
+    $$
+    \begin{gather*}
+    r' = \frac{n^T c}{n^T u} = \frac{n^T c}{\cos\beta}
+    \end{gather*}
+    $$
+
+    - `β` is the angle between the beam and the line's normal: 0 when the beam hits the wall head-on.
+    - A return where two runs meet goes to whichever line it moves least to reach.
+7. **Guard grazing beams.** At grazing angles the denominator goes to 0, so `r'` blows up.
+    - We keep the original range when `|cos β| < 1e-6`.
+    - The main guard, though, is that we also keep it whenever the move would exceed the return's own tolerance, or `r' ≤ 0`.
+
+Returns on no line pass through unchanged.
+
+Work in progress (uncommitted on that branch): deskewing and snapping are moving into one `ScanCorrector` node in `mumble_drivers`, which takes `/scan/raw` and the gyro and publishes `/scan/corrected`.
+
+---
 
 ## What This Driver Does NOT Do
 
