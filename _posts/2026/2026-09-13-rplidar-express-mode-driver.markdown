@@ -2,7 +2,7 @@
 layout: post
 title: "[Mumble Robot] RPLidar A1 Driver: Express Mode, Capsule Decoding and Sample Timing"
 date: 2026-09-13 13:19
-subtitle: Express Capsules, Angle Correction, Sweep Start, Sample Time Line Fit
+subtitle: Express Capsules, Angle Correction, Sweep Start, Sample Time Line Fit, Gyro Deskewing
 comments: true
 header-img: "img/post-bg-mountains-1.jpg"
 tags:
@@ -13,6 +13,8 @@ tags:
 ## Introduction
 
 This robot uses a Slamtec RPLidar A1. It talks to us over a serial line and streams measurements back. We have our own driver, which closely follows the official one ([Slamtec's SDK](https://github.com/Slamtec/rplidar_sdk); all SDK links below are pinned at commit `99478e5`). Our code is in `mumble_drivers`, on branch `MUMB-6/lidar-motor-express-mode`.
+
+Update: the driver has since moved to Boost mode (capsules of 96 samples, about 12 ms apart, about 1130 samples per turn) and 1440 bins of 0.25°, and it now deskews each scan with the gyro. That's the last section, checked against branch `MUMB-7/lidar-timestamp-and-deskew` (`2233e32`). The decoding steps below describe Express mode.
 
 The lidar reports this device info: model code `0x18` (A1 series, 12 m range), firmware 1.25, hardware 5. It lists 3 scan modes:
 
@@ -62,7 +64,7 @@ There is a fixed sideways offset `b` between the laser emitter and the spin axis
 <div style="text-align: center;">
 <p align="center">
     <figure>
-        <img src="/img/mumble-lidar/emitter-offset.png" height="400" alt="Offset emitter: the bearing offset delta = arctan(b/d) is large for a near hit and small for a far hit"/>
+        <img src="/img/mumble-lidar/emitter-offset.png" height="600" alt="Offset emitter: the bearing offset delta = arctan(b/d) is large for a near hit and small for a far hit"/>
     </figure>
 </p>
 </div>
@@ -167,8 +169,31 @@ We fit a line to capsule arrivals over the last 256 capsules (about 2 s). This i
 4. Each sample's time is counted back from the latest capsule's smoothed arrival:
     - minus the latest capsule's transmit time on the wire (84 bytes × 10 bits / 115200 ≈ 7.3 ms), which puts us at its last sample,
     - minus one sample period for each sample after this one: the rest of the held capsule, plus all 32 of the latest capsule. For sample `k` of the held capsule, that's `63 − k` periods.
-5. In the published scan, `header.stamp` is the time of the sweep's first sample, and `scan_time` is the sweep's duration. Each bin's time follows from its angle: `t(bin i) = stamp + (i + 0.5) × time_increment`.
+5. In the published scan, `header.stamp` is the time of the sweep's first sample, and `scan_time` is the sweep's duration. Each bin's time follows from its angle (see "Two Clocks" below).
 6. Result: the stamp jitter went from 2.06 ms to 0.15 ms. Times still run late by a constant few ms of USB latency, which isn't known and isn't subtracted. But the spacing within a sweep is accurate to well under 1 ms.
+
+### Two Clocks: Steady Time vs ROS Time
+
+One subtle point is clocking.
+
+- The steady clock is useful for timing measurements because it never jumps backward and isn't affected by system clock corrections.
+- ROS time is useful for synchronizing messages across nodes, but it can jump, pause, or run at a different speed in simulation.
+- So the driver times every sample on the steady clock (each capsule's arrival is read with `std::chrono::steady_clock`) and converts to ROS time only when it publishes a `LaserScan`.
+
+For one turn:
+
+- **Start time** is the time of the sweep's first sample (steady clock). That's where the uncorrected angle reaches 7.875° (step 7 above), so after correction it sits near 0°.
+- **End time** is the time of the first sample of the next turn (steady clock), so `scan_time = end − start ≈ 0.14 s`.
+- **Publish time** is when the node reads both clocks. Their difference converts the start time into `header.stamp` on the ROS clock: `stamp = ros_now − (steady_now − start)`.
+
+The bins are spaced by `time_increment = ±scan_time / 1440`.
+
+- It's negative on our inverted mount (`inverted: true` in `configs/rplidar.yaml`), because bin angles then run against the lidar's rotation, so bin 0 is measured last.
+- So a bin's time is:
+    - not inverted: `t(bin i) = stamp + (i + 0.5) × time_increment`
+    - inverted: `t(bin i) = stamp + scan_time + (i + 0.5) × time_increment`
+
+`/scan/deskewed` is stamped at mid-turn with `time_increment = 0`, because every point has already been moved to that moment (see the deskewing section below).
 
 ## Before And After
 
@@ -190,8 +215,147 @@ Standard on `main` vs Express, robot still, 20 s per mode:
 
 Note: the 6.94 scans/s here would mean 144 ms sweeps, but the 10 s sweep-start recording above shows about 168 ms sweeps (about 6 turns/s, 19 capsules per turn). The two recordings may have had different motor speeds; I haven't checked.
 
+## Deskewing With The Gyro
+
+We are moving motion distortion correction (deskewing) into the lidar driver, using the IMU gyro. Here is an example.
+
+### Setup
+
+Suppose:
+
+- One lidar revolution takes 140 ms.
+- The robot's angular velocity is 1.3 rad/s.
+- The robot's forward velocity is 0.3 m/s.
+
+Each lidar measurement contains:
+
+- Angle
+- Range
+- Intensity: Boost, like Express, doesn't send one. The driver fills in the SDK's fixed 47 for any return, so this field carries no information.
+- Measurement time, from the line fit in the timing section above.
+
+### How Much Does the Robot Move During One Revolution?
+
+During one revolution, the robot rotates by
+
+$$
+\begin{gather*}
+\Delta\theta = 1.3 \times 0.14 = 0.182\ \text{rad} = 10.43^\circ
+\end{gather*}
+$$
+
+and translates by
+
+$$
+\begin{gather*}
+\Delta x = 0.3 \times 0.14 = 4.2\ \text{cm}
+\end{gather*}
+$$
+
+### Integrating the Gyro
+
+The IMU runs at 125 Hz, so its measurements are 8 ms apart. To get how much the robot has rotated by the time of measurement `i`, we integrate the angular velocity:
+
+$$
+\begin{gather*}
+\Delta\theta_i = \int_{t_{\text{ref}}}^{t_i} \omega(t)\,dt
+\end{gather*}
+$$
+
+- Which `ω`: the gyro's yaw rate in `base_link`. The gyro reading is rotated from the IMU frame into `base_link` with the IMU mount from TF, then only the yaw component is kept.
+- How it's integrated: with the trapezoid rule between gyro samples (`GyroYawHistory::integrate_turn` in `mumble_utils/scan_deskew.hpp`). The rates at the turn's start and end are interpolated.
+- If the gyro has a gap over 50 ms anywhere in the turn, or the laser mount isn't in TF yet, the driver doesn't deskew. `/scan/deskewed` then carries the raw scan, and the driver warns every 5 s.
+
+One nuanced point: we choose the middle of the revolution as the reference time. This way, no measurement is more than half a revolution (70 ms) away from the reference.
+
+$$
+\begin{gather*}
+t_{\text{ref}} = t_{\text{start}} + \frac{T}{2}
+\end{gather*}
+$$
+
+Because of that, translation moves a point by at most 0.3 × 0.07 = 2.1 cm, while rotation moves a point 2 m away by up to 18 cm (below). That's why the driver corrects rotation only, with the gyro. There's a second reason: odometry would feed the scan odometer's own errors back into its input.
+
+### Correcting One Point
+
+Suppose the first laser measurement detects a point 2 m directly ahead:
+
+$$
+\begin{gather*}
+p_i = \begin{bmatrix} 2 \\ 0 \end{bmatrix}
+\end{gather*}
+$$
+
+By the middle of the scan, the robot has turned left by 1.3 × 0.07 = 0.091 rad = 5.21°. The integral runs backward in time (`t_i` is before `t_ref`), so `Δθ_i = −5.21°`. From the robot's new perspective, that same point is now slightly to the right.
+
+Assuming the lidar is centered on the robot (the driver also accounts for the lidar's mount offset, from TF):
+
+$$
+\begin{gather*}
+p_i' = \begin{bmatrix} \cos\Delta\theta_i & -\sin\Delta\theta_i \\ \sin\Delta\theta_i & \cos\Delta\theta_i \end{bmatrix} p_i
+\end{gather*}
+$$
+
+Substituting:
+
+$$
+\begin{gather*}
+p_i' = \begin{bmatrix} \cos(-5.21^\circ) & -\sin(-5.21^\circ) \\ \sin(-5.21^\circ) & \cos(-5.21^\circ) \end{bmatrix} \begin{bmatrix} 2 \\ 0 \end{bmatrix} \approx \begin{bmatrix} 1.992 \\ -0.182 \end{bmatrix}
+\end{gather*}
+$$
+
+That's an **18.2 cm lateral correction** for a single point!
+
+- With the mount offset, the rotation is applied about the spin center, not the lidar: the driver moves the point into `base_link`, rotates it there, and moves it back (`deskew_points`).
+- The figure below shows the same idea around a whole room. Points measured before mid-turn rotate one way, points after it the other way, and the 70 ms point stays in place. For example, a point 55 ms from mid-turn rotates by 1.3 × 0.055 = 0.0715 rad = 4.10°.
+
+<div style="text-align: center;">
+<p align="center">
+    <figure>
+        <img src="/img/mumble-lidar/deskew-one-point.png" height="500" alt="Deskewing a 140 ms sweep at 1.3 rad/s: points before mid-turn rotate clockwise, points after rotate counterclockwise, and the 70 ms point stays"/>
+    </figure>
+</p>
+</div>
+
+### Putting Points Back Into Bins
+
+Now we need to put the corrected points into angular bins for publishing. The driver publishes 1440 angular bins, and each bin covers
+
+$$
+\begin{gather*}
+\frac{360^\circ}{1440} = 0.25^\circ
+\end{gather*}
+$$
+
+After deskewing, each point has a new angle, so its bin is
+
+$$
+\begin{gather*}
+i = \left\lfloor \frac{\theta - \theta_{\min}}{\Delta\theta_{\text{bin}}} \right\rfloor
+\end{gather*}
+$$
+
+- The driver bins the moved samples themselves, each with its own time, not the raw scan's bins.
+- Collisions can happen: after the correction, two points can land in the same bin. When they do, we keep the closest return.
+- Bins can also stay empty, since Boost mode gives about 1130 samples per revolution for 1440 bins.
+    - In `/scan/deskewed`, empty bins stay empty.
+    - In `/scan/raw`, they don't: with `angle_compensate` on (the default), each empty bin copies the nearest filled neighbor's range.
+
+### Publishing
+
+Finally, we publish the scan. The driver now publishes two topics:
+
+| Topic | `header.stamp` | `time_increment` |
+|---|---|---|
+| `/scan/raw` | start of the revolution | time between bins |
+| `/scan/deskewed` | middle of the revolution | 0 |
+
+`time_increment` is 0 for `/scan/deskewed` because all its points are as seen at one time, so the scan odometer and the localizer don't deskew it again.
+
+For bag replays, `scan_deskew_node` does the same deskewing on a recorded `/scan/raw`. The bag no longer has the individual samples, so it takes each return at its bin's center angle and bin time.
+
 ## What This Driver Does NOT Do
 
-- It doesn't use Boost mode (8000 samples/s, answer `0x84`); it decodes only Express capsules.
 - It doesn't remove the USB latency from the stamps; all times run late by the same few ms.
 - It doesn't use the correction-vs-distance fit; the correction is always read from the bytes.
+- It doesn't correct for translation during a turn: at 0.3 m/s that's at most 2.1 cm from mid-turn.
