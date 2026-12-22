@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 630" width="100%" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#333">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+  </defs>
+  <rect width="960" height="630" fill="#fff"/>
+
+  <!-- frames -->
+  <g fill="none" stroke="#999" stroke-width="1.2" stroke-dasharray="6 4">
+    <rect x="10" y="90" width="555" height="525" rx="10"/>
+    <rect x="300" y="400" width="250" height="200" rx="8"/>
+    <rect x="625" y="110" width="325" height="270" rx="10"/>
+  </g>
+  <g font-size="13" fill="#666" font-weight="bold">
+    <text x="22" y="108">Odometry</text>
+    <text x="310" y="418">Heading drift corrector</text>
+    <text x="637" y="128">Global localizer</text>
+  </g>
+
+  <!-- neutral -->
+  <g stroke="#555" stroke-width="1.5" fill="#f4f6fa">
+    <rect x="40" y="20" width="220" height="44" rx="8"/>
+    <rect x="700" y="20" width="200" height="44" rx="8"/>
+    <rect x="40" y="130" width="200" height="44" rx="8"/>
+    <rect x="40" y="230" width="240" height="44" rx="8"/>
+    <rect x="320" y="230" width="210" height="44" rx="8"/>
+    <rect x="40" y="330" width="240" height="44" rx="8"/>
+    <rect x="645" y="170" width="265" height="44" rx="8"/>
+    <rect x="645" y="300" width="265" height="44" rx="8"/>
+  </g>
+  <!-- learned (green) -->
+  <g stroke="#059669" stroke-width="1.5" fill="#d1fae5">
+    <rect x="315" y="430" width="220" height="40" rx="8"/>
+    <rect x="315" y="490" width="220" height="40" rx="8"/>
+    <rect x="315" y="550" width="220" height="40" rx="8"/>
+  </g>
+
+  <g text-anchor="middle">
+    <text x="150" y="40">Gyroscope</text>
+    <text x="150" y="57" font-size="11" fill="#666">IMU</text>
+    <text x="800" y="47">Corrected scan</text>
+    <text x="140" y="157">Estimate bias while stationary</text>
+    <text x="160" y="257">Correct the yaw rate</text>
+    <text x="425" y="257">PL-ICP velocity</text>
+    <text x="160" y="357">EKF</text>
+    <text x="425" y="455">Sample map → odom yaw</text>
+    <text x="425" y="515">Estimate remaining drift</text>
+    <text x="425" y="575">Integrate over driving time</text>
+    <text x="777" y="197">Scan-to-map matching</text>
+    <text x="777" y="327">Update map → odom</text>
+  </g>
+
+  <g stroke="#555" stroke-width="1.5" fill="none" marker-end="url(#arrow)">
+    <path d="M140,64 L140,128"/>
+    <path d="M258,64 L258,228"/>
+    <path d="M140,174 L140,228"/>
+    <path d="M160,274 L160,328"/>
+    <path d="M425,274 L425,345 L282,345"/>
+    <path d="M282,362 L610,362 L610,192 L643,192"/>
+    <path d="M800,64 L800,168"/>
+    <path d="M777,214 L777,298"/>
+    <path d="M777,344 L777,450 L537,450"/>
+    <path d="M425,470 L425,488"/>
+    <path d="M425,530 L425,548"/>
+    <path d="M315,570 L25,570 L25,252 L38,252"/>
+  </g>
+
+  <g font-size="12" fill="#444">
+    <text x="520" y="355" text-anchor="middle">odom → base_link</text>
+    <text x="785" y="442">feedback at 2 Hz</text>
+    <text x="170" y="562" text-anchor="middle">while driving</text>
+  </g>
+</svg>
