@@ -57,7 +57,7 @@
     <div class="stick" id="turn"><span>turn</span><div class="knob"></div></div>
   </div>
 </footer>
-<script src="link.js?v=4"></script>
+<script src="link.js?v=5"></script>
 <script>
 const { T } = Link;
 const $ = (id) => document.getElementById(id);
@@ -178,7 +178,7 @@ async function sendDrive() {
   writing = true;
   const now = performance.now();
   lastDriveMs = now; bytesSinceDrive = 0;
-  const v = drive.value() * MAX_V, w = turn.value() * MAX_W;
+  const v = drive.value() * MAX_V, w = Link.steer(v, turn.value() * MAX_W);
   const flags = v || w ? Link.THUMB_DOWN : 0;
   try { await write(uplink, Link.packDrive(uplinkNumber++, Math.floor(now), v, w, flags, live.lastPacketNumber || 0)); }
   catch (error) { if (uplink) say("Send failed: " + error.message); }

@@ -96,6 +96,10 @@
     };
   }
 
+  // Left on the turn stick goes to the robot's left, also when backing up, as in a car and as on
+  // the gamepad. A robot that backs up while turning counterclockwise goes to its right.
+  const steer = (v, turn) => (v < 0 ? -turn : turn);
+
   function packDrive(packetNumber, timeMs, v, w, flags, lastPacketNumber) {
     const bytes = new Uint8Array(HEADER_BYTES + 10);
     const view = viewOf(bytes);
@@ -161,6 +165,6 @@
     }
   }
 
-  const api = { SERVICE, INFO, UPLINK, DOWNLINK, T, parsePose, parseScan, parseCorrection, parseMap, parseWaypoints, parseRoute, packAddWaypoint, packRemoveWaypoint, isSamePlace, packDrive, packLogin, parseLoginResult, packCommand, STOP: 1, ENABLE_NAVIGATION: 2, CLEAR_WAYPOINTS: 3, VERSION: 4, Reassembler, Stats, THUMB_DOWN: 1 };
+  const api = { SERVICE, INFO, UPLINK, DOWNLINK, T, parsePose, parseScan, parseCorrection, parseMap, parseWaypoints, parseRoute, packAddWaypoint, packRemoveWaypoint, isSamePlace, steer, packDrive, packLogin, parseLoginResult, packCommand, STOP: 1, ENABLE_NAVIGATION: 2, CLEAR_WAYPOINTS: 3, VERSION: 4, Reassembler, Stats, THUMB_DOWN: 1 };
   if (typeof module !== "undefined") module.exports = api; else root.Link = api;
 })(this);
