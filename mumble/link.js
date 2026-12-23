@@ -4,7 +4,8 @@
   const INFO = "6d756d62-6c65-0002-8000-00805f9b34fb";
   const UPLINK = "6d756d62-6c65-0003-8000-00805f9b34fb";
   const DOWNLINK = "6d756d62-6c65-0004-8000-00805f9b34fb";
-  const T = { LOGIN_RESULT: 0, POSE: 1, ECHO: 2, CORRECTION: 3, SCAN: 4, MAP: 5, FILLER: 6, DRIVE: 16, REPORT: 17, LOGIN: 18, COMMAND: 19 };
+  const T = { LOGIN_RESULT: 0, POSE: 1, ECHO: 2, CORRECTION: 3, WAYPOINTS: 4, ROUTE: 5, SCAN: 6, MAP: 7,
+    DRIVE: 16, LOGIN: 18, COMMAND: 19, ADD_WAYPOINT: 20, REMOVE_WAYPOINT: 21 };
   const YAW_STEP = 1e-4;
   const HEADER_BYTES = 4;
 
@@ -36,6 +37,44 @@
     const view = viewOf(bytes);
     return { mapId: view.getUint16(0, true), ...pose2d(view, 2) };
   }
+
+  // A waypoint's number is its place in the list, from 1.
+  function parseWaypoints(bytes) {
+    const view = viewOf(bytes), waypoints = [];
+    for (let at = 1; at + 11 <= bytes.length; at += 11) {
+      waypoints.push({ ...pose2d(view, at), hasHeading: bytes[at + 10] === 1 });
+    }
+    return { isDriving: bytes[0] === 1, waypoints };
+  }
+
+  function parseRoute(bytes) {
+    const view = viewOf(bytes), points = [];
+    for (let at = 0; at + 4 <= bytes.length; at += 4) {
+      points.push({ x: view.getInt16(at, true) / 100, y: view.getInt16(at + 2, true) / 100 });
+    }
+    return points;
+  }
+
+  const mm = (meters) => Math.round(meters * 1000);
+
+  function packAddWaypoint(x, y, yaw) {
+    const bytes = new Uint8Array(HEADER_BYTES + 10), view = viewOf(bytes);
+    bytes.set([T.ADD_WAYPOINT, 0, 0, 1]);
+    view.setInt32(4, mm(x), true);
+    view.setInt32(8, mm(y), true);
+    view.setInt16(12, Math.round(Math.atan2(Math.sin(yaw), Math.cos(yaw)) / YAW_STEP), true);
+    return bytes;
+  }
+
+  function packRemoveWaypoint(x, y) {
+    const bytes = new Uint8Array(HEADER_BYTES + 8), view = viewOf(bytes);
+    bytes.set([T.REMOVE_WAYPOINT, 0, 0, 1]);
+    view.setInt32(4, mm(x), true);
+    view.setInt32(8, mm(y), true);
+    return bytes;
+  }
+
+  const isSamePlace = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 0.002;
 
   async function inflate(bytes) {
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
@@ -69,19 +108,6 @@
     return bytes;
   }
 
-  function packReport(text) {
-    const data = new TextEncoder().encode(text);
-    const step = 100;
-    const count = Math.ceil(data.length / step);
-    return Array.from({ length: count }, (_, i) => {
-      const part = data.subarray(i * step, (i + 1) * step);
-      const bytes = new Uint8Array(HEADER_BYTES + part.length);
-      bytes.set([T.REPORT, i, i, count]);
-      bytes.set(part, HEADER_BYTES);
-      return bytes;
-    });
-  }
-
   function packLogin(code) {
     return Uint8Array.from([T.LOGIN, 0, 0, 1, ...new TextEncoder().encode(code)]);
   }
@@ -113,34 +139,28 @@
 
   class Stats {
     constructor(nowMs) {
-      this.startMs = nowMs; this.bytes = 0; this.lost = 0; this.skippedWrites = 0;
-      this.roundTrips = []; this.longestPoseGapMs = 0; this.counts = {};
-      this.lastPacketNumber = null; this.lastPoseMs = null;
+      this.startMs = nowMs; this.bytes = 0; this.lost = 0;
+      this.roundTrips = []; this.lastPacketNumber = null;
     }
     addPacket(packet) {
       this.bytes += packet.length;
       if (this.lastPacketNumber !== null) this.lost += (packet[1] - this.lastPacketNumber - 1) & 255;
       this.lastPacketNumber = packet[1];
     }
-    addMessage(type, nowMs) {
-      this.counts[type] = (this.counts[type] || 0) + 1;
-      if (type !== T.POSE) return;
-      if (this.lastPoseMs !== null) this.longestPoseGapMs = Math.max(this.longestPoseGapMs, nowMs - this.lastPoseMs);
-      this.lastPoseMs = nowMs;
+    addRoundTrip(ms) {
+      this.roundTrips.push(ms);
+      if (this.roundTrips.length > 300) this.roundTrips.shift();
     }
     summary(nowMs) {
       const sorted = [...this.roundTrips].sort((a, b) => a - b);
-      const at = (q) => sorted.length ? Math.round(sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]) : null;
+      const at = (q) => sorted.length ? Math.round(sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]) : "-";
       return {
-        seconds: Math.round((nowMs - this.startMs) / 100) / 10,
         kbps: Math.round((this.bytes * 8) / (nowMs - this.startMs) * 10) / 10,
-        rtt_p50: at(0.5), rtt_p95: at(0.95), rtt_max: at(1), echoes: sorted.length,
-        pose_gap: Math.round(this.longestPoseGapMs), lost: this.lost, skipped_writes: this.skippedWrites,
-        poses: this.counts[T.POSE] || 0, scans: this.counts[T.SCAN] || 0, maps: this.counts[T.MAP] || 0,
+        rtt_p50: at(0.5), rtt_p95: at(0.95), lost: this.lost,
       };
     }
   }
 
-  const api = { SERVICE, INFO, UPLINK, DOWNLINK, T, parsePose, parseScan, parseCorrection, parseMap, packDrive, packReport, packLogin, parseLoginResult, packCommand, STOP: 1, ENABLE_NAVIGATION: 2, VERSION: 3, Reassembler, Stats, THUMB_DOWN: 1, SPEED_TEST: 2 };
+  const api = { SERVICE, INFO, UPLINK, DOWNLINK, T, parsePose, parseScan, parseCorrection, parseMap, parseWaypoints, parseRoute, packAddWaypoint, packRemoveWaypoint, isSamePlace, packDrive, packLogin, parseLoginResult, packCommand, STOP: 1, ENABLE_NAVIGATION: 2, CLEAR_WAYPOINTS: 3, VERSION: 4, Reassembler, Stats, THUMB_DOWN: 1 };
   if (typeof module !== "undefined") module.exports = api; else root.Link = api;
 })(this);
