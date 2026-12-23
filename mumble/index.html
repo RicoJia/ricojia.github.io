@@ -74,6 +74,13 @@ function remember(code) { try { localStorage.setItem("code", code); } catch (err
 try { $("code").value = localStorage.getItem("code") || ""; } catch (error) { /* type it */ }
 let failed = false;
 
+// Resolves to the robot's answer, or null after timeoutMs.
+async function login(writer, code, timeoutMs) {
+  const answer = new Promise((resolve) => { loginAnswer = resolve; setTimeout(() => resolve(null), timeoutMs); });
+  await write(writer, Link.packLogin(code));
+  return answer;
+}
+
 async function connect() {
   if (!navigator.bluetooth) return say("This browser has no Web Bluetooth. Open the page in Bluefy.");
   const code = $("code").value.trim();
@@ -99,12 +106,17 @@ async function connect() {
       receive(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
     });
     await downlink.startNotifications();
-    const answer = new Promise((resolve, reject) => {
-      loginAnswer = resolve;
-      setTimeout(() => reject(new Error("the robot didn't answer the login")), 8000);
-    });
-    await write(writer, Link.packLogin(code));
-    const { accepted, secondsLocked } = await answer;
+    let answer = await login(writer, code, 2000);
+    if (!answer) {
+      // The robot's Bluetooth service remembers a paired phone's old subscription and ignores
+      // a repeated one. Unsubscribing first makes it a new one.
+      say("Connecting again...");
+      await downlink.stopNotifications();
+      await downlink.startNotifications();
+      answer = await login(writer, code, 8000);
+    }
+    if (!answer) throw new Error("the robot didn't answer the login");
+    const { accepted, secondsLocked } = answer;
     if (!accepted) throw new Error(secondsLocked ? `too many wrong codes, wait ${secondsLocked} s` : "wrong code");
     remember(code);
     uplink = writer;
