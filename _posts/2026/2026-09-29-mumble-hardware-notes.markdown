@@ -50,6 +50,35 @@ bat11.6V|73%|62C|cpu35%|1800MHz|mem42%
 
 That's battery voltage and charge, CPU temperature, CPU load, clock speed and memory use (example values). Any active throttle flags go on a second line.
 
+### Where do the numbers come from?
+
+1. **Docker starts the node.** The `mumble_hardware_status` container runs `mumble_drivers/launch/hardware_status.launch.py`, which loads `configs/hardware_status.yaml` (`publish_rate_hz: 1.0`).
+2. **Once a second, it reads plain files** that Linux and the Pi firmware keep up to date:
+
+    | What            | File                                                    | Unit           |
+    | --------------- | ------------------------------------------------------- | -------------- |
+    | Temperature     | `/sys/class/thermal/thermal_zone0/temp`                 | m°C, so ÷ 1000 |
+    | Clock speed     | `/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq` | kHz, so ÷ 1000 |
+    | Throttle flags  | `/sys/devices/platform/soc/soc:firmware/get_throttled`  | bit flags      |
+    | CPU load        | `/proc/stat`                                            | ticks          |
+    | Memory          | `/proc/meminfo`                                         | kB             |
+
+3. **It grades them and publishes only numbers** on `/hardware_status` (as the `raspberry_pi` status, next to the motor driver's `battery` status). Numbers are small, so they cost almost nothing on the wireless link.
+4. **The ground station draws the text.** On the laptop, `robot_status_visualization_node` (in `mumble_ground_station`) turns both statuses into the `/hardware_status/marker` text that RViz shows.
+
+### What is throttling?
+
+**Throttling means the Raspberry Pi intentionally slows itself down to protect its hardware.** In Chinese, it's called **过热降频** ("overheating, so lower the frequency"). The Chinese name only covers heat, but the Pi also slows down when its supply voltage is too low.
+
+The firmware reports what it's doing as bit flags in `get_throttled`. The node reads bits 0–3, which mean "happening right now" (bits 16–19 mean "happened since boot"):
+
+| Bit | Flag              | Meaning                              |
+| --- | ----------------- | ------------------------------------ |
+| 0   | `UNDERVOLTAGE`    | Supply voltage is too low            |
+| 1   | `FREQ_CAPPED`     | The clock is capped below its max    |
+| 2   | `THROTTLED`       | The clock is lowered right now       |
+| 3   | `SOFT_TEMP_LIMIT` | The soft temperature limit is active |
+
 ### What's the 1800 MHz?
 
 It's the clock speed read from core 0 (`scaling_cur_freq`). All 4 cores on a Pi 4 share one clock, so one number covers them all. It drops when:
