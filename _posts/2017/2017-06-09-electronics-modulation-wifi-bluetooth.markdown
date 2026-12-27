@@ -1,7 +1,7 @@
 ---
 layout: post
 title: Electronics - Signal Modulation, Wi-Fi, And Bluetooth
-subtitle: AM, FM, PM, BPSK, QPSK, FFT, OFDM, GFSK, Shannon-Hartley Theorem, BLE GATT
+subtitle: AM, FM, PM, BPSK, QPSK, FFT, OFDM, GFSK, Shannon-Hartley Theorem
 date: '2017-06-09 13:19'
 header-img: "img/bg-material.jpg"
 tags:
@@ -465,93 +465,4 @@ $$
 \lambda = \frac{c}{f} = \frac{3.0 \cdot 10^8 \text{ m/s}}{2.427 \cdot 10^9 \text{ Hz}} \approx 0.12 \text{ m}
 $$
 
-## Section 6 - How BLE Organizes Data: GATT
-
-To organize, discover and exchange application data, BLE has a standard called **GATT (Generic Attribute Profile)**.
-
-### 6 - 1 Characteristics and Services
-
-E.g., imagine a robot has the following data:
-
-| Name             | Value |
-| ---------------- | ----: |
-| Battery Level    |    85 |
-| CPU Temperature  |    52 |
-| Linear Velocity  |   0.2 |
-| Angular Velocity |   0.1 |
-| JPEG Quality     |    50 |
-
-Each field can be exposed as a **characteristic** in GATT. Each characteristic has:
-
-- **Properties**: Read, Write, Notify, etc.
-- **Type**: what the characteristic represents, identified by a UUID (Universally Unique Identifier).
-- **Value**: the actual data, as a sequence of bytes.
-
-The data format (e.g., `uint8_t`, `float32`) is defined by the Bluetooth specification for standard characteristics, or by the application developer for custom ones.
-
-When you have more characteristics, you can group them into **services**. A service is simply a group of related characteristics, and it also has a UUID. E.g.:
-
-- **Battery Service**: battery level, battery voltage
-- **Motion Service**: linear velocity, angular velocity
-- **Camera Service**: JPEG quality, frame rate
-
-A **GATT server** is the device that hosts the data, in our case the Raspberry Pi on the robot. A **GATT client** is the device that accesses it, in our case the iPhone.
-
-### 6 - 2 Service Discovery and Characteristic Discovery
-
-After the connection is established, the client asks what the server has (**service discovery** and **characteristic discovery**):
-
-1. iPhone → robot: What services do you have?
-2. iPhone ← robot: Battery, Motion, Camera.
-3. iPhone → robot: What is inside the Battery Service?
-4. iPhone ← robot: Battery level and voltage, with their UUIDs, properties and handles.
-
-A **handle** is a 16-bit address of an entry on the server. After discovery, the client reads and writes by handle, so it doesn't have to send the 16-byte UUID every time.
-
-### 6 - 3 Notify and Descriptors
-
-If you want the server to stream data to the client instead of the client polling for it, you use **Notify**.
-
-The server can attach extra information or configuration to a characteristic, called a **descriptor**. One particular descriptor is the **Client Characteristic Configuration Descriptor (CCCD)**. It is added when a characteristic supports Notify or Indicate. The server keeps a separate CCCD **value per client**, even though the characteristic has only one CCCD declaration.
-
-E.g., the **Linear Velocity characteristic**:
-
-- UUID: `a1000001-1234-4567-89ab-123456789abc` (a custom UUID)
-- Value: 0.2 m/s
-- Data format: `float32`, little-endian
-- Properties: Read, Notify
-- CCCD:
-    - Laptop: disabled (`0x0000`)
-    - iPhone: enabled (`0x0001`)
-
-Here is how Notify and the CCCD work, in order:
-
-1. **The server defines the characteristic** and the properties it supports. If it supports Notify or Indicate, the server creates a CCCD for it.
-2. **The client discovers** the characteristic and its properties.
-3. **The client subscribes** by writing `0x0001` to the CCCD (`0x0002` asks for Indicate, which the client must acknowledge).
-4. **The server sends a notification** to each subscribed client whenever it has new data.
-5. **The client unsubscribes** by writing `0x0000` to the CCCD.
-
-### 6 - 4 Q&A
-
-**1. Does GATT define message schemas?**
-
-No. GATT defines how data is organized and accessed on the server. What the bytes mean is up to the Bluetooth specification for standard characteristics, or to us for custom ones.
-
-**2. Does a CCCD exist even with only one client?**
-
-Yes. It belongs to the characteristic, so it exists as soon as the characteristic supports Notify or Indicate, whether zero, one or many clients connect.
-
-**3. Does a characteristic have to represent a single field?**
-
-No. E.g., you could expose `/odom` as a single characteristic containing several fields: x, y, yaw, ...
-
-Mumble goes all the way with this (`docs/ble_link.md`, `MUMB-18/3-phone-waypoints`, `7d760dc`). Instead of the Battery, Motion and Camera services above, it has **one service with three characteristics**, and packs its own messages into them:
-
-| Characteristic | Access | Content                                     |
-| -------------- | ------ | ------------------------------------------- |
-| `info`         | read   | protocol version                            |
-| `uplink`       | write  | login, joystick, commands, waypoint changes |
-| `downlink`     | notify | everything the robot sends                  |
-
-Each packet starts with a 4-byte header (message type, packet number, fragment index, fragment count), so one `downlink` characteristic carries the pose, lidar, map and route.
+How BLE organizes and exchanges data on top of this radio is in [Bluetooth Low Energy: GAP, GATT and BlueZ](/2017/06/11/electronics-bluetooth-low-energy/).
