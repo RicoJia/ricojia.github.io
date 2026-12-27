@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" width="760" height="340" font-family="system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="13" fill="#666666">
+<title>Spectrum of the AM signal</title><rect width="760" height="340" fill="#ffffff"/>
+<text x="64" y="24" font-size="16" font-weight="600" fill="#191919">Spectrum of the AM signal</text>
+<text x="64" y="44">Amplitude</text>
+<line x1="64" x2="736" y1="288.0" y2="288.0" stroke="#b5b5b5"/><text x="56" y="292.0" text-anchor="end">0</text>
+<line x1="64" x2="736" y1="210.7" y2="210.7" stroke="#e8e8e8"/><text x="56" y="214.7" text-anchor="end">0.4</text>
+<line x1="64" x2="736" y1="133.3" y2="133.3" stroke="#e8e8e8"/><text x="56" y="137.3" text-anchor="end">0.8</text>
+<line x1="64" x2="736" y1="56.0" y2="56.0" stroke="#e8e8e8"/><text x="56" y="60.0" text-anchor="end">1.2</text>
+<text x="101.3" y="308" text-anchor="middle">16</text>
+<text x="176.0" y="308" text-anchor="middle">17</text>
+<text x="250.7" y="308" text-anchor="middle">18</text>
+<text x="325.3" y="308" text-anchor="middle">19</text>
+<text x="400.0" y="308" text-anchor="middle">20</text>
+<text x="474.7" y="308" text-anchor="middle">21</text>
+<text x="549.3" y="308" text-anchor="middle">22</text>
+<text x="624.0" y="308" text-anchor="middle">23</text>
+<text x="698.7" y="308" text-anchor="middle">24</text>
+<text x="400.0" y="330" text-anchor="middle">Frequency (Hz)</text>
+<path fill="#257de0" d="M240.7,288.0V214.7q0,-4 4,-4h12q4,0 4,4V288.0z"/><text x="250.7" y="203.7" text-anchor="middle" fill="#191919">0.4</text>
+<path fill="#257de0" d="M390.0,288.0V98.7q0,-4 4,-4h12q4,0 4,4V288.0z"/><text x="400.0" y="87.7" text-anchor="middle" fill="#191919">1</text>
+<path fill="#257de0" d="M539.3,288.0V214.7q0,-4 4,-4h12q4,0 4,4V288.0z"/><text x="549.3" y="203.7" text-anchor="middle" fill="#191919">0.4</text>
+</svg>
