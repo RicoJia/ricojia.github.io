@@ -207,7 +207,7 @@
       <button id="follow" class="plain">Follow robot</button>
       <button id="clear" class="plain" hidden>Clear</button>
       <div id="popup" hidden>
-        <button id="add">Add</button
+        <button id="add">Set waypoint</button
         ><button id="cancel" class="plain" aria-label="Cancel">&times;</button
         ><button id="remove"></button>
       </div>
@@ -619,9 +619,9 @@
       }
 
       // Waypoints. Tap the map: a pink arrow appears. Drag anywhere on the map to turn it, tap to move it.
-      // Add sends it; it stays until the robot's list has it. Tap a waypoint to remove it.
+      // Set waypoint sends it; it stays until the robot's list has it. Tap a waypoint to remove it.
       // The robot's pose. Double tap the map: a green arrow appears. Turn and move it the same way.
-      // Set sends it; it stays until the robot is shown there.
+      // Set current pose sends it; it stays until the robot is shown there.
       // Without an arrow, dragging moves the map. Two fingers always move and zoom it.
       const TAP_PX = 12;
       const DOUBLE_TAP_MS = 350;
@@ -762,7 +762,7 @@
         else sendNow(Protocol.packAddWaypoint(x, y, yaw), "Adding...");
         confirmationTimer = setTimeout(() => {
           draftArrow.isSent = false;
-          showStatus(`The robot didn't confirm it. Tap ${isRobotPose ? "Set" : "Add"} again`);
+          showStatus(`The robot didn't confirm it. Tap ${$("add").textContent} again`);
         }, 3000);
       });
       $("remove").addEventListener("click", () => {
@@ -781,7 +781,8 @@
         $("follow").textContent = checkIfWholeMapIsShown() ? "Follow robot" : "Whole map";
         if (!place) return;
         $("add").hidden = $("cancel").hidden = !draftArrow;
-        $("add").textContent = draftArrow && draftArrow.isRobotPose ? "Set" : "Add";
+        $("add").textContent =
+          draftArrow && draftArrow.isRobotPose ? "Set current pose" : "Set waypoint";
         $("add").disabled = $("cancel").disabled = !!(draftArrow && draftArrow.isSent);
         $("remove").hidden = !!draftArrow;
         if (selectedWaypoint)
