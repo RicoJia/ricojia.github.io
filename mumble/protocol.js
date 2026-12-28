@@ -18,6 +18,7 @@
     COMMAND: 19,
     ADD_WAYPOINT: 20,
     REMOVE_WAYPOINT: 21,
+    SET_ROBOT_POSE: 22,
   };
   const COMMANDS = { STOP: 1, ENABLE_NAVIGATION: 2, CLEAR_WAYPOINTS: 3 };
   const HEADER_BYTES = 4;
@@ -146,14 +147,17 @@
     return packet;
   }
 
-  function packAddWaypoint(x, y, yaw) {
-    const packet = createPacket(MESSAGE_TYPES.ADD_WAYPOINT, 10);
+  function packPlanarPose(messageType, x, y, yaw) {
+    const packet = createPacket(messageType, 10);
     const view = viewBytes(packet);
     view.setInt32(4, toThousandths(x), true);
     view.setInt32(8, toThousandths(y), true);
     view.setInt16(12, Math.round(Math.atan2(Math.sin(yaw), Math.cos(yaw)) / YAW_STEP_RAD), true);
     return packet;
   }
+
+  const packAddWaypoint = (x, y, yaw) => packPlanarPose(MESSAGE_TYPES.ADD_WAYPOINT, x, y, yaw);
+  const packSetRobotPose = (x, y, yaw) => packPlanarPose(MESSAGE_TYPES.SET_ROBOT_POSE, x, y, yaw);
 
   function packRemoveWaypoint(x, y) {
     const packet = createPacket(MESSAGE_TYPES.REMOVE_WAYPOINT, 8);
@@ -218,6 +222,7 @@
     packCommand,
     packAddWaypoint,
     packRemoveWaypoint,
+    packSetRobotPose,
     computeTurnRate,
     isSamePlace,
     MessageReassembler,

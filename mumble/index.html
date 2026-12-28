@@ -228,7 +228,7 @@
         </div>
       </div>
     </footer>
-    <script src="protocol.js?v=6"></script>
+    <script src="protocol.js?v=7"></script>
     <script>
       const { MESSAGE_TYPES, COMMANDS } = Protocol;
       const $ = (id) => document.getElementById(id);
@@ -381,6 +381,7 @@
         else if (type === MESSAGE_TYPES.CORRECTION) {
           state.pendingCorrection = Protocol.parseCorrection(payload);
           applyCorrection();
+          updatePopupAfterCorrection();
         } else if (type === MESSAGE_TYPES.MAP) {
           try {
             const map = await Protocol.parseMap(payload);
@@ -619,19 +620,23 @@
 
       // Waypoints. Tap the map: a pink arrow appears. Drag anywhere on the map to turn it, tap to move it.
       // Add sends it; it stays until the robot's list has it. Tap a waypoint to remove it.
+      // The robot's pose. Double tap the map: a green arrow appears. Turn and move it the same way.
+      // Set sends it; it stays until the robot is shown there.
       // Without an arrow, dragging moves the map. Two fingers always move and zoom it.
       const TAP_PX = 12;
+      const DOUBLE_TAP_MS = 350;
       const WAYPOINT_HIT_PX = 24;
       const ARROW_PX = 52;
       let mapView = null;
-      let draftWaypoint = null;
+      let draftArrow = null; // a new waypoint, or the robot's new pose
+      let lastTap = null;
       let selectedWaypoint = null;
       const fingers = new Map(); // on the map, their pixels by pointerId
       let gesture = null; // from the first finger down to the last one up
       let confirmationTimer = null;
 
       function closePopup() {
-        draftWaypoint = selectedWaypoint = null;
+        draftArrow = selectedWaypoint = null;
         clearTimeout(confirmationTimer);
       }
 
@@ -639,10 +644,24 @@
       const findWaypointNumber = (place) =>
         state.waypoints.findIndex((waypoint) => Protocol.isSamePlace(waypoint, place)) + 1;
 
+      const checkIfSent = (isRobotPose) =>
+        draftArrow && draftArrow.isSent && draftArrow.isRobotPose === isRobotPose;
+
+      // The localizer moves the pose a bit to fit the lidar to the walls, so close is enough.
+      function updatePopupAfterCorrection() {
+        if (!checkIfSent(true) || !state.pose) return;
+        const robot = convertOdomToMap(state.pose);
+        const distance = Math.hypot(robot.x - draftArrow.x, robot.y - draftArrow.y);
+        if (distance < 0.5 && Math.cos(robot.yaw - draftArrow.yaw) > Math.cos(0.35)) {
+          showStatus("Position set. Check that the lidar fits the walls");
+          closePopup();
+        }
+      }
+
       function updatePopupAfterWaypoints() {
         if (selectedWaypoint && !findWaypointNumber(selectedWaypoint)) selectedWaypoint = null;
-        if (draftWaypoint && draftWaypoint.isSent && findWaypointNumber(draftWaypoint)) {
-          showStatus(`Waypoint ${findWaypointNumber(draftWaypoint)} added. Tap Nav on to drive`);
+        if (checkIfSent(false) && findWaypointNumber(draftArrow)) {
+          showStatus(`Waypoint ${findWaypointNumber(draftArrow)} added. Tap Nav on to drive`);
           closePopup();
         }
       }
@@ -651,13 +670,33 @@
         const box = $("map").getBoundingClientRect();
         return { px: event.clientX - box.left, py: event.clientY - box.top };
       }
+      // Returns true if the last tap was just before, at about the same place.
+      function checkIfDoubleTap(px, py) {
+        const now = performance.now();
+        const isDoubleTap =
+          !!lastTap &&
+          now - lastTap.timeMs < DOUBLE_TAP_MS &&
+          Math.hypot(px - lastTap.px, py - lastTap.py) < WAYPOINT_HIT_PX;
+        lastTap = isDoubleTap ? null : { px, py, timeMs: now };
+        return isDoubleTap;
+      }
+
       // Tapping the map moves the arrow there. Without one, it selects the waypoint there, or
-      // closes the open popup, or else places a new arrow.
+      // closes the open popup, or else places a pink arrow. A double tap places a green arrow
+      // instead of what its first tap did.
       function tapMap({ px, py }) {
-        if (!uplink || (draftWaypoint && draftWaypoint.isSent)) return;
+        if (!uplink || (draftArrow && draftArrow.isSent)) return;
         const position = mapView.toMapPosition(px, py);
-        if (draftWaypoint) {
-          Object.assign(draftWaypoint, position);
+        const { robot } = mapView;
+        const isDoubleTap = checkIfDoubleTap(px, py);
+        if (isDoubleTap && !(draftArrow && draftArrow.isRobotPose)) {
+          selectedWaypoint = null;
+          const yaw = robot ? robot.yaw : 0;
+          draftArrow = { ...position, yaw, isRobotPose: true, isSent: false };
+          return;
+        }
+        if (draftArrow) {
+          Object.assign(draftArrow, position);
           return;
         }
         const distance = (waypoint) =>
@@ -672,19 +711,19 @@
           return;
         }
         // It first points away from the robot, the direction it would arrive in
-        const { robot } = mapView;
-        draftWaypoint = {
+        draftArrow = {
           ...position,
           yaw: robot ? Math.atan2(position.y - robot.y, position.x - robot.x) : 0,
+          isRobotPose: false,
           isSent: false,
         };
       }
 
-      function turnDraftWaypoint({ px, py }) {
-        const dx = px - mapView.toPixelX(draftWaypoint.x);
-        const dy = mapView.toPixelY(draftWaypoint.y) - py;
-        if (!draftWaypoint.isSent && Math.hypot(dx, dy) > TAP_PX)
-          draftWaypoint.yaw = Math.atan2(dy, dx);
+      function turnDraftArrow({ px, py }) {
+        const dx = px - mapView.toPixelX(draftArrow.x);
+        const dy = mapView.toPixelY(draftArrow.y) - py;
+        if (!draftArrow.isSent && Math.hypot(dx, dy) > TAP_PX)
+          draftArrow.yaw = Math.atan2(dy, dx);
       }
 
       $("map").addEventListener("pointerdown", (event) => {
@@ -704,7 +743,7 @@
         if (Math.hypot(point.px - start.px, point.py - start.py) > TAP_PX) gesture.isTap = false;
         if (gesture.isTap) return;
         // After zooming, the finger that is still down must not turn the arrow
-        if (draftWaypoint && !gesture.hadTwoFingers) turnDraftWaypoint(point);
+        if (draftArrow && !gesture.hadTwoFingers) turnDraftArrow(point);
         else moveMapWithFingers(before, [...fingers.values()]);
       });
       $("map").addEventListener("pointerup", (event) => {
@@ -715,16 +754,15 @@
       $("cancel").addEventListener("click", closePopup);
       $("add").addEventListener("click", () => {
         // Whole mm, as sent, so that the robot's answer can be recognized
-        draftWaypoint.x = Math.round(draftWaypoint.x * 1000) / 1000;
-        draftWaypoint.y = Math.round(draftWaypoint.y * 1000) / 1000;
-        draftWaypoint.isSent = true;
-        sendNow(
-          Protocol.packAddWaypoint(draftWaypoint.x, draftWaypoint.y, draftWaypoint.yaw),
-          "Adding...",
-        );
+        draftArrow.x = Math.round(draftArrow.x * 1000) / 1000;
+        draftArrow.y = Math.round(draftArrow.y * 1000) / 1000;
+        draftArrow.isSent = true;
+        const { x, y, yaw, isRobotPose } = draftArrow;
+        if (isRobotPose) sendNow(Protocol.packSetRobotPose(x, y, yaw), "Setting the position...");
+        else sendNow(Protocol.packAddWaypoint(x, y, yaw), "Adding...");
         confirmationTimer = setTimeout(() => {
-          draftWaypoint.isSent = false;
-          showStatus("The robot didn't confirm it. Tap Add again");
+          draftArrow.isSent = false;
+          showStatus(`The robot didn't confirm it. Tap ${isRobotPose ? "Set" : "Add"} again`);
         }, 3000);
       });
       $("remove").addEventListener("click", () => {
@@ -736,28 +774,29 @@
       });
 
       function placePopup() {
-        const place = draftWaypoint || selectedWaypoint;
+        const place = draftArrow || selectedWaypoint;
         const popup = $("popup");
         popup.hidden = !place;
         $("clear").hidden = !state.waypoints.length;
         $("follow").textContent = checkIfWholeMapIsShown() ? "Follow robot" : "Whole map";
         if (!place) return;
-        $("add").hidden = $("cancel").hidden = !draftWaypoint;
-        $("add").disabled = $("cancel").disabled = !!(draftWaypoint && draftWaypoint.isSent);
-        $("remove").hidden = !!draftWaypoint;
+        $("add").hidden = $("cancel").hidden = !draftArrow;
+        $("add").textContent = draftArrow && draftArrow.isRobotPose ? "Set" : "Add";
+        $("add").disabled = $("cancel").disabled = !!(draftArrow && draftArrow.isSent);
+        $("remove").hidden = !!draftArrow;
         if (selectedWaypoint)
           $("remove").textContent = `Remove ${findWaypointNumber(selectedWaypoint)}`;
         // On the side of the arrow's tail, and always on screen
         const gap = 34;
         const popupWidth = popup.offsetWidth;
         const popupHeight = popup.offsetHeight;
-        const isBelow = !draftWaypoint || Math.sin(draftWaypoint.yaw) >= 0;
+        const isBelow = !draftArrow || Math.sin(draftArrow.yaw) >= 0;
         const y = mapView.toPixelY(place.y);
         const keepOnScreen = (start, size, screenSize) =>
           Math.max(8, Math.min(screenSize - size - 8, start));
         const top = isBelow ? y + gap : y - gap - popupHeight;
         // At the edge, use the other side of the arrow's tip instead of covering it
-        const arrowLength = draftWaypoint ? ARROW_PX : 0;
+        const arrowLength = draftArrow ? ARROW_PX : 0;
         const flippedTop = isBelow ? y - gap - popupHeight - arrowLength : y + gap + arrowLength;
         const fits = top >= 8 && top + popupHeight <= mapView.height - 8;
         const popupX = keepOnScreen(
@@ -821,13 +860,14 @@
           context.textBaseline = "middle";
           context.fillText(index + 1, x, y + 0.5);
         });
-        if (draftWaypoint) {
-          const x = mapView.toPixelX(draftWaypoint.x);
-          const y = mapView.toPixelY(draftWaypoint.y);
-          drawArrow(context, x, y, draftWaypoint.yaw, ARROW_PX, "#ff4fa3");
+        if (draftArrow) {
+          const x = mapView.toPixelX(draftArrow.x);
+          const y = mapView.toPixelY(draftArrow.y);
+          const color = draftArrow.isRobotPose ? "#30a46c" : "#ff4fa3";
+          drawArrow(context, x, y, draftArrow.yaw, ARROW_PX, color);
           context.beginPath();
           context.arc(x, y, 6, 0, 2 * Math.PI);
-          context.fillStyle = "#ff4fa3";
+          context.fillStyle = color;
           context.fill();
           context.lineWidth = 2;
           context.strokeStyle = "#fff";
@@ -938,7 +978,7 @@
 
       function describeNavigation() {
         const waypointCount = state.waypoints.length;
-        if (!waypointCount) return "Tap the map to add a waypoint";
+        if (!waypointCount) return "Tap: new waypoint, double tap: position";
         let routeLength = 0;
         for (let i = 1; i < state.route.length; i++) {
           routeLength += Math.hypot(
