@@ -1,425 +1,967 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="robots" content="noindex">
-<title>Mumble BLE</title>
-<style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #14181d; color: #e6ebf0;
-    font: 15px/1.35 -apple-system, system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  body { display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
-  header { display: flex; gap: 8px; align-items: center; padding: 10px 12px; }
-  #status { flex: 1; min-width: 0; }
-  button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: #2d6cdf; color: #fff; }
-  button.plain { background: #2a323b; }
-  button:disabled { opacity: .4; }
-  #code { font: inherit; width: 104px; min-height: 44px; padding: 0 10px; border: 1px solid #3b4651; border-radius: 8px; background: #222930; color: inherit; letter-spacing: 2px; user-select: text; -webkit-user-select: text; }
-  .online #code, .online #connect, [hidden] { display: none !important; }
-  #view { flex: 1; min-height: 0; position: relative; overflow: hidden; }
-  #map { width: 100%; height: 100%; display: block; touch-action: none; }
-  #view button { position: absolute; }
-  #follow { left: 10px; top: 0; } #clear { right: 10px; top: 0; }
-  #popup { position: absolute; left: 0; top: 0; display: flex; gap: 8px; }
-  #popup button { position: static; box-shadow: 0 2px 8px #0008; }
-  #add { background: #f5c518; color: #14181d; min-width: 76px; }
-  #remove { background: #c93036; white-space: nowrap; }
-  footer { padding: 10px 16px 16px; }
-  .controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .buttons { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 76px; max-width: 160px; }
-  .buttons button { padding: 0 6px; }
-  #stop { background: #c93036; min-height: 60px; }
-  .offline .buttons button { opacity: .4; }
-  .stick { position: relative; flex: none; width: 126px; height: 126px; border-radius: 50%; background: #222930; border: 2px solid #3b4651; touch-action: none; }
-  .stick span { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 12px; color: #9aa7b4; pointer-events: none; }
-  .knob { position: absolute; left: 35px; top: 35px; width: 52px; height: 52px; border-radius: 50%; background: #2d6cdf; pointer-events: none; }
-  #stats { margin: 0 0 10px; min-height: 60px; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; font-variant-numeric: tabular-nums; }
-</style>
-</head>
-<body class="offline">
-<header>
-  <div id="status">Not connected</div>
-  <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="code" aria-label="6-digit access code" autocomplete="off">
-  <button id="connect">Connect</button>
-</header>
-<div id="view">
-  <canvas id="map"></canvas>
-  <button id="follow" class="plain">Follow robot</button>
-  <button id="clear" class="plain" hidden>Clear</button>
-  <div id="popup" hidden><button id="add">Add</button><button id="cancel" class="plain" aria-label="Cancel">&times;</button><button id="remove"></button></div>
-</div>
-<footer>
-  <pre id="stats"></pre>
-  <div class="controls">
-    <div class="stick" id="drive"><span>drive</span><div class="knob"></div></div>
-    <div class="buttons"><button id="stop">Stop</button><button id="nav" class="plain">Nav on</button></div>
-    <div class="stick" id="turn"><span>turn</span><div class="knob"></div></div>
-  </div>
-</footer>
-<script src="link.js?v=5"></script>
-<script>
-const { T } = Link;
-const $ = (id) => document.getElementById(id);
-const MAX_V = 0.3, MAX_W = 3.14, STICK_TRAVEL = 40, DEADZONE = 0.08;
-const state = { map: null, mapImage: null, correction: null, pendingCorrection: null, pose: null, scan: null, follow: false,
-  waypoints: [], isDriving: false, route: [], scanMs: -Infinity };
-let uplink = null, device = null, loginAnswer = null, reassembler, live;
-let writing = false, uplinkNumber = 0, bytesSinceDrive = 0, lastDriveMs = 0;
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="robots" content="noindex" />
+    <title>Mumble BLE</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #14181d;
+        color: #e6ebf0;
+        font:
+          15px/1.35 -apple-system,
+          system-ui,
+          sans-serif;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+      }
+      header {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 10px 12px;
+      }
+      #status {
+        flex: 1;
+        min-width: 0;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        min-height: 44px;
+        padding: 0 14px;
+        border: 0;
+        border-radius: 8px;
+        background: #2d6cdf;
+        color: #fff;
+      }
+      button.plain {
+        background: #2a323b;
+      }
+      button:disabled {
+        opacity: 0.4;
+      }
+      #code {
+        font: inherit;
+        width: 104px;
+        min-height: 44px;
+        padding: 0 10px;
+        border: 1px solid #3b4651;
+        border-radius: 8px;
+        background: #222930;
+        color: inherit;
+        letter-spacing: 2px;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      .online #code,
+      .online #connect,
+      [hidden] {
+        display: none !important;
+      }
+      #view {
+        flex: 1;
+        min-height: 0;
+        position: relative;
+        overflow: hidden;
+      }
+      #map {
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+      #view button {
+        position: absolute;
+      }
+      #follow {
+        left: 10px;
+        top: 0;
+      }
+      #clear {
+        right: 10px;
+        top: 0;
+      }
+      #popup {
+        position: absolute;
+        left: 0;
+        top: 0;
+        display: flex;
+        gap: 8px;
+      }
+      #popup button {
+        position: static;
+        box-shadow: 0 2px 8px #0008;
+      }
+      #add {
+        background: #f5c518;
+        color: #14181d;
+        min-width: 76px;
+      }
+      #remove {
+        background: #c93036;
+        white-space: nowrap;
+      }
+      footer {
+        padding: 10px 16px 16px;
+      }
+      .controls {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .buttons {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 76px;
+        max-width: 160px;
+      }
+      .buttons button {
+        padding: 0 6px;
+      }
+      #stop {
+        background: #c93036;
+        min-height: 60px;
+      }
+      .offline .buttons button {
+        opacity: 0.4;
+      }
+      .stick {
+        position: relative;
+        flex: none;
+        width: 126px;
+        height: 126px;
+        border-radius: 50%;
+        background: #222930;
+        border: 2px solid #3b4651;
+        touch-action: none;
+      }
+      .stick span {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 8px;
+        text-align: center;
+        font-size: 12px;
+        color: #9aa7b4;
+        pointer-events: none;
+      }
+      .knob {
+        position: absolute;
+        left: 35px;
+        top: 35px;
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: #2d6cdf;
+        pointer-events: none;
+      }
+      #stats {
+        margin: 0 0 10px;
+        min-height: 40px;
+        font:
+          13px/1.5 ui-monospace,
+          Menlo,
+          monospace;
+        white-space: pre-wrap;
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
+  </head>
+  <body class="offline">
+    <header>
+      <div id="status">Not connected</div>
+      <input
+        id="code"
+        inputmode="numeric"
+        pattern="[0-9]*"
+        maxlength="6"
+        placeholder="code"
+        aria-label="6-digit access code"
+        autocomplete="off"
+      />
+      <button id="connect">Connect</button>
+    </header>
+    <div id="view">
+      <canvas id="map"></canvas>
+      <button id="follow" class="plain">Follow robot</button>
+      <button id="clear" class="plain" hidden>Clear</button>
+      <div id="popup" hidden>
+        <button id="add">Add</button
+        ><button id="cancel" class="plain" aria-label="Cancel">&times;</button
+        ><button id="remove"></button>
+      </div>
+    </div>
+    <footer>
+      <pre id="stats"></pre>
+      <div class="controls">
+        <div class="stick" id="drive">
+          <span>drive</span>
+          <div class="knob"></div>
+        </div>
+        <div class="buttons">
+          <button id="stop">Stop</button><button id="nav" class="plain">Nav on</button>
+        </div>
+        <div class="stick" id="turn">
+          <span>turn</span>
+          <div class="knob"></div>
+        </div>
+      </div>
+    </footer>
+    <script src="protocol.js?v=6"></script>
+    <script>
+      const { MESSAGE_TYPES, COMMANDS } = Protocol;
+      const $ = (id) => document.getElementById(id);
 
-const say = (text) => { $("status").textContent = text; };
+      const MAX_LINEAR_SPEED_MPS = 0.3;
+      const MAX_TURN_RATE_RADPS = 3.14;
+      const STICK_TRAVEL_PX = 40;
+      const STICK_DEADZONE = 0.08;
+      const state = {
+        map: null,
+        mapImage: null,
+        correction: null,
+        pendingCorrection: null,
+        pose: null,
+        scan: null,
+        waypoints: [],
+        isNavigating: false,
+        route: [],
+        lastScanMs: -Infinity,
+      };
+      let uplink = null;
+      let device = null;
+      let resolveLogin = null;
+      let reassembler = null;
+      let lastPacketNumber = 0;
+      let hasConnectingFailed = false;
+      let isWriting = false;
+      let drivePacketNumber = 0;
+      let receivedBytesSinceDrive = 0;
+      let lastDriveMs = 0;
 
-// Saved on this phone only; some browsers refuse storage.
-function remember(code) { try { localStorage.setItem("code", code); } catch (error) { /* type it next time */ } }
-try { $("code").value = localStorage.getItem("code") || ""; } catch (error) { /* type it */ }
-let failed = false;
+      const showStatus = (text) => {
+        $("status").textContent = text;
+      };
 
-// Resolves to the robot's answer, or null after timeoutMs.
-async function login(writer, code, timeoutMs) {
-  const answer = new Promise((resolve) => { loginAnswer = resolve; setTimeout(() => resolve(null), timeoutMs); });
-  await write(writer, Link.packLogin(code));
-  return answer;
-}
+      // Saved on this phone only; some browsers refuse storage.
+      function rememberAccessCode(accessCode) {
+        try {
+          localStorage.setItem("code", accessCode);
+        } catch (error) {
+          /* type it next time */
+        }
+      }
+      try {
+        $("code").value = localStorage.getItem("code") || "";
+      } catch (error) {
+        /* type it */
+      }
 
-async function connect() {
-  if (!navigator.bluetooth) return say("This browser has no Web Bluetooth. Open the page in Bluefy.");
-  const code = $("code").value.trim();
-  if (!/^\d{6}$/.test(code)) { $("code").focus(); return say("Enter the robot's 6-digit code"); }
-  $("code").blur();
-  $("connect").disabled = true;
-  try {
-    failed = false;
-    say("Pick \"mumble\"...");
-    device = await navigator.bluetooth.requestDevice({ filters: [{ services: [Link.SERVICE] }] });
-    device.addEventListener("gattserverdisconnected", disconnected);
-    say("Connecting...");
-    const service = await (await device.gatt.connect()).getPrimaryService(Link.SERVICE);
-    say("Tap Pair if the iPhone asks");
-    const info = await (await service.getCharacteristic(Link.INFO)).readValue();
-    if (info.getUint8(0) !== Link.VERSION) throw new Error("robot speaks protocol version " + info.getUint8(0));
-    const writer = await service.getCharacteristic(Link.UPLINK);
-    const downlink = await service.getCharacteristic(Link.DOWNLINK);
-    reassembler = new Link.Reassembler();
-    live = new Link.Stats(performance.now());
-    downlink.addEventListener("characteristicvaluechanged", (event) => {
-      const value = event.target.value;
-      receive(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
-    });
-    await downlink.startNotifications();
-    let answer = await login(writer, code, 2000);
-    if (!answer) {
-      // The robot's Bluetooth service remembers a paired phone's old subscription and ignores
-      // a repeated one. Unsubscribing first makes it a new one.
-      say("Connecting again...");
-      await downlink.stopNotifications();
-      await downlink.startNotifications();
-      answer = await login(writer, code, 8000);
-    }
-    if (!answer) throw new Error("the robot didn't answer the login");
-    const { accepted, secondsLocked } = answer;
-    if (!accepted) throw new Error(secondsLocked ? `too many wrong codes, wait ${secondsLocked} s` : "wrong code");
-    remember(code);
-    uplink = writer;
-    document.body.className = "online";
-    say("Connected");
-  } catch (error) {
-    say("Failed: " + (error.message || error));
-    failed = true;
-    if (device && device.gatt.connected) device.gatt.disconnect();
-    $("connect").disabled = false;
-  }
-}
+      // Resolves to the robot's answer, or null after timeoutMs.
+      async function login(writer, accessCode, timeoutMs) {
+        const answer = new Promise((resolve) => {
+          resolveLogin = resolve;
+          setTimeout(() => resolve(null), timeoutMs);
+        });
+        await write(writer, Protocol.packLogin(accessCode));
+        return answer;
+      }
 
-function disconnected() {
-  uplink = null; releaseAll(); closePopup();
-  document.body.className = "offline";
-  $("connect").disabled = false;
-  if (!failed) say("Disconnected");
-}
+      async function connect() {
+        if (!navigator.bluetooth)
+          return showStatus("This browser has no Web Bluetooth. Open the page in Bluefy.");
+        const accessCode = $("code").value.trim();
+        if (!/^\d{6}$/.test(accessCode)) {
+          $("code").focus();
+          return showStatus("Enter the robot's 6-digit code");
+        }
+        $("code").blur();
+        $("connect").disabled = true;
+        try {
+          hasConnectingFailed = false;
+          showStatus('Pick "mumble"...');
+          device = await navigator.bluetooth.requestDevice({
+            filters: [{ services: [Protocol.SERVICE_UUID] }],
+          });
+          device.addEventListener("gattserverdisconnected", disconnected);
+          showStatus("Connecting...");
+          const service = await (
+            await device.gatt.connect()
+          ).getPrimaryService(Protocol.SERVICE_UUID);
+          showStatus("Tap Pair if the iPhone asks");
+          const info = await (await service.getCharacteristic(Protocol.INFO_UUID)).readValue();
+          if (info.getUint8(0) !== Protocol.PROTOCOL_VERSION)
+            throw new Error("robot speaks protocol version " + info.getUint8(0));
+          const writer = await service.getCharacteristic(Protocol.UPLINK_UUID);
+          const downlink = await service.getCharacteristic(Protocol.DOWNLINK_UUID);
+          reassembler = new Protocol.MessageReassembler();
+          lastPacketNumber = 0;
+          downlink.addEventListener("characteristicvaluechanged", (event) => {
+            const value = event.target.value;
+            receive(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+          });
+          await downlink.startNotifications();
+          let answer = await login(writer, accessCode, 2000);
+          if (!answer) {
+            // The robot's Bluetooth service remembers a paired phone's old subscription and ignores
+            // a repeated one. Unsubscribing first makes it a new one.
+            showStatus("Connecting again...");
+            await downlink.stopNotifications();
+            await downlink.startNotifications();
+            answer = await login(writer, accessCode, 8000);
+          }
+          if (!answer) throw new Error("the robot didn't answer the login");
+          const { isAccepted, remainingLockoutSeconds } = answer;
+          if (!isAccepted) {
+            throw new Error(
+              remainingLockoutSeconds
+                ? `too many wrong codes, wait ${remainingLockoutSeconds} s`
+                : "wrong code",
+            );
+          }
+          rememberAccessCode(accessCode);
+          uplink = writer;
+          document.body.className = "online";
+          showStatus("Connected");
+        } catch (error) {
+          showStatus("Failed: " + (error.message || error));
+          hasConnectingFailed = true;
+          if (device && device.gatt.connected) device.gatt.disconnect();
+          $("connect").disabled = false;
+        }
+      }
 
-async function receive(packet) {
-  const now = performance.now();
-  live.addPacket(packet);
-  bytesSinceDrive += packet.length;
-  if (bytesSinceDrive >= 500) sendDrive();
-  const message = reassembler.add(packet);
-  if (!message) return;
-  const { type, payload } = message;
-  if (type === T.LOGIN_RESULT) { if (loginAnswer) loginAnswer(Link.parseLoginResult(payload)); }
-  else if (type === T.POSE) state.pose = Link.parsePose(payload);
-  else if (type === T.SCAN) { state.scan = Link.parseScan(payload); state.scanMs = now; }
-  else if (type === T.WAYPOINTS) { Object.assign(state, Link.parseWaypoints(payload)); checkPopup(); }
-  else if (type === T.ROUTE) state.route = Link.parseRoute(payload);
-  else if (type === T.CORRECTION) { state.pendingCorrection = Link.parseCorrection(payload); applyCorrection(); }
-  else if (type === T.ECHO) {
-    const sent = new DataView(payload.buffer).getUint32(0, true);
-    live.addRoundTrip(now - sent);
-  } else if (type === T.MAP) {
-    try {
-      const map = await Link.parseMap(payload);
-      state.map = map; state.mapImage = drawMapImage(map); applyCorrection();
-    } catch (error) { say("Can't unpack the map: " + error.message); }
-  }
-}
+      function disconnected() {
+        uplink = null;
+        releaseSticks();
+        closePopup();
+        document.body.className = "offline";
+        $("connect").disabled = false;
+        if (!hasConnectingFailed) showStatus("Disconnected");
+      }
 
-// The correction belongs to one map: use it only once that map is on screen.
-function applyCorrection() {
-  if (state.map && state.pendingCorrection && state.pendingCorrection.mapId === state.map.mapId) state.correction = state.pendingCorrection;
-}
+      async function receive(packet) {
+        lastPacketNumber = packet[1];
+        receivedBytesSinceDrive += packet.length;
+        if (receivedBytesSinceDrive >= 500) sendDrive();
+        const message = reassembler.addPacket(packet);
+        if (!message) return;
+        const { type, payload } = message;
+        if (type === MESSAGE_TYPES.LOGIN_RESULT) {
+          if (resolveLogin) resolveLogin(Protocol.parseLoginResult(payload));
+        } else if (type === MESSAGE_TYPES.POSE) state.pose = Protocol.parsePose(payload);
+        else if (type === MESSAGE_TYPES.SCAN) {
+          state.scan = Protocol.parseScan(payload);
+          state.lastScanMs = performance.now();
+        } else if (type === MESSAGE_TYPES.WAYPOINTS) {
+          Object.assign(state, Protocol.parseWaypoints(payload));
+          updatePopupAfterWaypoints();
+        } else if (type === MESSAGE_TYPES.ROUTE) state.route = Protocol.parseRoute(payload);
+        else if (type === MESSAGE_TYPES.CORRECTION) {
+          state.pendingCorrection = Protocol.parseCorrection(payload);
+          applyCorrection();
+        } else if (type === MESSAGE_TYPES.MAP) {
+          try {
+            const map = await Protocol.parseMap(payload);
+            state.map = map;
+            state.mapImage = drawMapImage(map);
+            applyCorrection();
+          } catch (error) {
+            showStatus("Can't unpack the map: " + error.message);
+          }
+        }
+      }
 
-async function write(target, bytes) {
-  if (target.writeValueWithoutResponse) await target.writeValueWithoutResponse(bytes);
-  else await target.writeValue(bytes);
-}
+      // The correction belongs to one map: use it only once that map is on screen.
+      function applyCorrection() {
+        const { map, pendingCorrection } = state;
+        if (map && pendingCorrection && pendingCorrection.mapNumber === map.mapNumber)
+          state.correction = pendingCorrection;
+      }
 
-// Only one write runs at a time, so an old command never waits behind a new one.
-async function sendDrive() {
-  if (!uplink || writing) return;
-  writing = true;
-  const now = performance.now();
-  lastDriveMs = now; bytesSinceDrive = 0;
-  const v = drive.value() * MAX_V, w = Link.steer(v, turn.value() * MAX_W);
-  const flags = v || w ? Link.THUMB_DOWN : 0;
-  try { await write(uplink, Link.packDrive(uplinkNumber++, Math.floor(now), v, w, flags, live.lastPacketNumber || 0)); }
-  catch (error) { if (uplink) say("Send failed: " + error.message); }
-  finally { writing = false; }
-}
-setInterval(() => { if (drive.pointer !== null || turn.pointer !== null || performance.now() - lastDriveMs >= 100) sendDrive(); }, 33);
+      async function write(target, bytes) {
+        if (target.writeValueWithoutResponse) await target.writeValueWithoutResponse(bytes);
+        else await target.writeValue(bytes);
+      }
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      // Only one write runs at a time, so an old command never waits behind a new one.
+      async function sendDrive() {
+        if (!uplink || isWriting) return;
+        isWriting = true;
+        const now = performance.now();
+        lastDriveMs = now;
+        receivedBytesSinceDrive = 0;
+        const linearSpeed = driveStick.getValue() * MAX_LINEAR_SPEED_MPS;
+        const turnRate = Protocol.computeTurnRate(
+          linearSpeed,
+          turnStick.getValue() * MAX_TURN_RATE_RADPS,
+        );
+        const isThumbDown = linearSpeed !== 0 || turnRate !== 0;
+        const packet = Protocol.packDrive(
+          drivePacketNumber++,
+          Math.floor(now),
+          linearSpeed,
+          turnRate,
+          isThumbDown,
+          lastPacketNumber,
+        );
+        try {
+          await write(uplink, packet);
+        } catch (error) {
+          if (uplink) showStatus("Send failed: " + error.message);
+        } finally {
+          isWriting = false;
+        }
+      }
+      setInterval(() => {
+        if (
+          driveStick.pointerId !== null ||
+          turnStick.pointerId !== null ||
+          performance.now() - lastDriveMs >= 100
+        )
+          sendDrive();
+      }, 33);
 
-// One axis each, like the gamepad: up on "drive" goes forward, left on "turn" turns left.
-class Stick {
-  constructor(id, vertical) {
-    this.box = $(id); this.knob = this.box.querySelector(".knob"); this.vertical = vertical;
-    this.pointer = null; this.offset = 0;
-    this.box.addEventListener("pointerdown", (event) => {
-      if (this.pointer !== null) return;
-      this.box.setPointerCapture(event.pointerId);
-      this.pointer = event.pointerId; this.move(event);
-    });
-    this.box.addEventListener("pointermove", (event) => { if (event.pointerId === this.pointer) this.move(event); });
-    for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
-      this.box.addEventListener(name, (event) => { if (event.pointerId === this.pointer) { this.release(); sendDrive(); } });
-    }
-  }
-  move(event) {
-    const box = this.box.getBoundingClientRect();
-    const pixels = this.vertical ? event.clientY - box.top - box.height / 2 : event.clientX - box.left - box.width / 2;
-    this.offset = Math.max(-1, Math.min(1, pixels / STICK_TRAVEL));
-    this.show();
-  }
-  release() { this.pointer = null; this.offset = 0; this.show(); }
-  show() { this.knob.style.transform = `translate${this.vertical ? "Y" : "X"}(${this.offset * STICK_TRAVEL}px)`; }
-  value() { return Math.abs(this.offset) > DEADZONE ? -this.offset : 0; }
-}
-const drive = new Stick("drive", true), turn = new Stick("turn", false);
-function releaseAll() { drive.release(); turn.release(); }
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function sendNow(bytes, text) {
-  if (!uplink) return;
-  while (writing) await wait(2);
-  writing = true;
-  try { await write(uplink, bytes); say(text); }
-  catch (error) { say("Send failed: " + error.message); }
-  finally { writing = false; }
-}
-const sendCommand = (command, text) => sendNow(Link.packCommand(command), text);
-document.addEventListener("visibilitychange", () => { if (document.hidden) { releaseAll(); sendDrive(); } });
-$("stop").addEventListener("pointerdown", () => { releaseAll(); sendCommand(Link.STOP, "Stopped, navigation paused"); });
-$("nav").addEventListener("click", () => { releaseAll(); sendCommand(Link.ENABLE_NAVIGATION, state.waypoints.length ? "Navigation on" : "Navigation on, but there are no waypoints"); });
-$("connect").addEventListener("click", connect);
-$("follow").addEventListener("click", () => {
-  state.follow = !state.follow; $("follow").textContent = state.follow ? "Whole map" : "Follow robot";
-});
-$("clear").addEventListener("click", () => { closePopup(); sendCommand(Link.CLEAR_WAYPOINTS, "Waypoints cleared"); });
+      // One axis each, like the gamepad: up on "drive" goes forward, left on "turn" turns left.
+      class Stick {
+        constructor(id, isVertical) {
+          this.box = $(id);
+          this.knob = this.box.querySelector(".knob");
+          this.isVertical = isVertical;
+          this.pointerId = null;
+          this.offset = 0;
+          this.box.addEventListener("pointerdown", (event) => {
+            if (this.pointerId !== null) return;
+            this.box.setPointerCapture(event.pointerId);
+            this.pointerId = event.pointerId;
+            this.move(event);
+          });
+          this.box.addEventListener("pointermove", (event) => {
+            if (event.pointerId === this.pointerId) this.move(event);
+          });
+          for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) {
+            this.box.addEventListener(name, (event) => {
+              if (event.pointerId === this.pointerId) {
+                this.release();
+                sendDrive();
+              }
+            });
+          }
+        }
+        move(event) {
+          const box = this.box.getBoundingClientRect();
+          const pixels = this.isVertical
+            ? event.clientY - box.top - box.height / 2
+            : event.clientX - box.left - box.width / 2;
+          this.offset = Math.max(-1, Math.min(1, pixels / STICK_TRAVEL_PX));
+          this.show();
+        }
+        release() {
+          this.pointerId = null;
+          this.offset = 0;
+          this.show();
+        }
+        show() {
+          this.knob.style.transform = `translate${this.isVertical ? "Y" : "X"}(${this.offset * STICK_TRAVEL_PX}px)`;
+        }
+        getValue() {
+          return Math.abs(this.offset) > STICK_DEADZONE ? -this.offset : 0;
+        }
+      }
+      const driveStick = new Stick("drive", true);
+      const turnStick = new Stick("turn", false);
+      function releaseSticks() {
+        driveStick.release();
+        turnStick.release();
+      }
 
-// Waypoints. Tap the map: a pink arrow appears. Drag anywhere on the map to turn it, tap to move it.
-// Add sends it; it stays until the robot's list has it. Tap a waypoint to remove it.
-const TAP_PX = 12, WAYPOINT_HIT_PX = 24, ARROW_PX = 52;
-let view = null, draft = null, selected = null, gesture = null, confirmTimer = null;
+      async function sendNow(bytes, text) {
+        if (!uplink) return;
+        while (isWriting) await wait(2);
+        isWriting = true;
+        try {
+          await write(uplink, bytes);
+          showStatus(text);
+        } catch (error) {
+          showStatus("Send failed: " + error.message);
+        } finally {
+          isWriting = false;
+        }
+      }
+      const sendCommand = (command, text) => sendNow(Protocol.packCommand(command), text);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          releaseSticks();
+          sendDrive();
+        }
+      });
+      $("stop").addEventListener("pointerdown", () => {
+        releaseSticks();
+        sendCommand(COMMANDS.STOP, "Stopped, navigation paused");
+      });
+      $("nav").addEventListener("click", () => {
+        releaseSticks();
+        sendCommand(
+          COMMANDS.ENABLE_NAVIGATION,
+          state.waypoints.length ? "Navigation on" : "Navigation on, but there are no waypoints",
+        );
+      });
+      $("connect").addEventListener("click", connect);
+      $("follow").addEventListener("click", () => {
+        view = { ...WHOLE_MAP_VIEW, isFollowing: checkIfWholeMapIsShown() };
+      });
+      $("clear").addEventListener("click", () => {
+        closePopup();
+        sendCommand(COMMANDS.CLEAR_WAYPOINTS, "Waypoints cleared");
+      });
 
-function closePopup() { draft = selected = gesture = null; clearTimeout(confirmTimer); }
+      // What the map view shows. Without a center it shows the middle of the map, and without a
+      // scale (pixels per meter) the whole map, or 60 px/m while following the robot.
+      const WHOLE_MAP_VIEW = { isFollowing: false, center: null, scale: null };
+      const FOLLOW_SCALE = 60;
+      const MAX_SCALE = 400;
+      let view = WHOLE_MAP_VIEW;
+      const checkIfWholeMapIsShown = () => !view.isFollowing && !view.center;
 
-function checkPopup() {
-  const find = (place) => state.waypoints.findIndex((w) => Link.isSamePlace(w, place));
-  if (selected && find(selected) < 0) selected = null;
-  if (draft && draft.sent && find(draft) >= 0) {
-    say(`Waypoint ${find(draft) + 1} added. Tap Nav on to drive`);
-    closePopup();
-  }
-}
+      // Returns the scale at which the whole map just fits on the screen.
+      const findWholeMapScale = (map, width, height) =>
+        Math.min(width / (map.width * map.resolution), height / (map.height * map.resolution)) *
+        0.96;
 
-function eventPoint(event) {
-  const box = $("map").getBoundingClientRect();
-  return { px: event.clientX - box.left, py: event.clientY - box.top };
-}
-$("map").addEventListener("pointerdown", (event) => {
-  if (!uplink || !state.map || !view || gesture || (draft && draft.sent)) return;
-  $("map").setPointerCapture(event.pointerId);
-  const point = eventPoint(event), at = view.toWorld(point.px, point.py);
-  gesture = { id: event.pointerId, ...point, moved: false, hit: null, hadDraft: !!draft };
-  if (draft) return;
-  const distance = (w) => Math.hypot(view.sx(w.x) - point.px, view.sy(w.y) - point.py);
-  const nearest = state.waypoints.reduce((a, b) => (a && distance(a) <= distance(b) ? a : b), null);
-  gesture.hit = nearest && distance(nearest) < WAYPOINT_HIT_PX ? nearest : null;
-  if (gesture.hit || selected) { selected = gesture.hit; return; }
-  // It first points away from the robot, the direction it would arrive in
-  draft = { ...at, yaw: view.robot ? Math.atan2(at.y - view.robot.y, at.x - view.robot.x) : 0, sent: false };
-});
-$("map").addEventListener("pointermove", (event) => {
-  if (!gesture || event.pointerId !== gesture.id) return;
-  const { px, py } = eventPoint(event);
-  if (Math.hypot(px - gesture.px, py - gesture.py) > TAP_PX) gesture.moved = true;
-  const dx = draft && px - view.sx(draft.x), dy = draft && view.sy(draft.y) - py;
-  if (gesture.moved && draft && Math.hypot(dx, dy) > TAP_PX) draft.yaw = Math.atan2(dy, dx);
-});
-$("map").addEventListener("pointerup", (event) => {
-  if (!gesture || event.pointerId !== gesture.id) return;
-  if (!gesture.moved && gesture.hadDraft && draft) Object.assign(draft, view.toWorld(gesture.px, gesture.py));
-  gesture = null;
-});
-$("map").addEventListener("pointercancel", () => { gesture = null; });
-$("cancel").addEventListener("click", closePopup);
-$("add").addEventListener("click", () => {
-  // Whole mm, as sent, so that the robot's answer can be recognized
-  draft.x = Math.round(draft.x * 1000) / 1000; draft.y = Math.round(draft.y * 1000) / 1000;
-  draft.sent = true;
-  sendNow(Link.packAddWaypoint(draft.x, draft.y, draft.yaw), "Adding...");
-  confirmTimer = setTimeout(() => { draft.sent = false; say("The robot didn't confirm it. Tap Add again"); }, 3000);
-});
-$("remove").addEventListener("click", () => { sendNow(Link.packRemoveWaypoint(selected.x, selected.y), "Waypoint removed"); selected = null; });
+      // Returns how to turn map positions into pixels and back, for the current view.
+      function computeMapView() {
+        const { clientWidth: width, clientHeight: height } = $("map");
+        const { map, pose } = state;
+        const robot = pose && convertOdomToMap(pose);
+        let scale = view.scale || FOLLOW_SCALE;
+        let center = robot || { x: 0, y: 0 };
+        if (map && !view.isFollowing) {
+          scale = view.scale || findWholeMapScale(map, width, height);
+          center = view.center || {
+            x: map.originX + (map.width * map.resolution) / 2,
+            y: map.originY + (map.height * map.resolution) / 2,
+          };
+        }
+        return {
+          scale,
+          robot,
+          width,
+          height,
+          toPixelX: (x) => width / 2 + (x - center.x) * scale,
+          toPixelY: (y) => height / 2 - (y - center.y) * scale,
+          toMapPosition: (px, py) => ({
+            x: center.x + (px - width / 2) / scale,
+            y: center.y - (py - height / 2) / scale,
+          }),
+        };
+      }
 
-function placePopup() {
-  const place = draft || selected, popup = $("popup");
-  popup.hidden = !place;
-  $("clear").hidden = !state.waypoints.length;
-  if (!place) return;
-  $("add").hidden = $("cancel").hidden = !draft;
-  $("add").disabled = $("cancel").disabled = !!(draft && draft.sent);
-  $("remove").hidden = !!draft;
-  if (selected) $("remove").textContent = `Remove ${state.waypoints.findIndex((w) => Link.isSamePlace(w, selected)) + 1}`;
-  // On the side of the arrow's tail, and always on screen
-  const gap = 34, w = popup.offsetWidth, h = popup.offsetHeight;
-  const below = !draft || Math.sin(draft.yaw) >= 0, y = view.sy(place.y);
-  const fit = (value, size, room) => Math.max(8, Math.min(room - size - 8, value));
-  const top = below ? y + gap : y - gap - h;
-  // At the edge, use the other side of the arrow's tip instead of covering it
-  const flipped = below ? y - gap - h - (draft ? ARROW_PX : 0) : y + gap + (draft ? ARROW_PX : 0);
-  const fits = top >= 8 && top + h <= view.height - 8;
-  popup.style.transform = `translate(${fit(view.sx(place.x) - w / 2, w, view.width)}px, ${fit(fits ? top : flipped, h, view.height)}px)`;
-}
+      // Purpose: move and zoom the map so that it stays under the fingers. before and after are
+      // the pixels of one or two fingers, before and after they moved.
+      // Steps:
+      // 1. Zoom by as much as the two fingers moved apart, but not further out than the whole
+      //    map. One finger doesn't zoom.
+      // 2. If the view follows the robot and there are two fingers, stop here: the robot stays
+      //    in the middle.
+      // 3. Otherwise, stop following the robot, and put the place that was between the fingers
+      //    there again. Keep the middle of the screen on the map, so that it can't get lost.
+      function moveMapWithFingers(before, after) {
+        const { map } = state;
+        const { width, height, toMapPosition, scale: oldScale } = mapView;
+        const findMiddle = (points) => ({
+          px: points.reduce((sum, point) => sum + point.px, 0) / points.length,
+          py: points.reduce((sum, point) => sum + point.py, 0) / points.length,
+        });
+        const findSpread = ([a, b]) => (b ? Math.max(1, Math.hypot(a.px - b.px, a.py - b.py)) : 1);
+        const scale = Math.max(
+          findWholeMapScale(map, width, height),
+          Math.min(MAX_SCALE, (oldScale * findSpread(after)) / findSpread(before)),
+        );
+        if (view.isFollowing && after.length === 2) {
+          view = { isFollowing: true, center: null, scale };
+        } else {
+          const middle = findMiddle(before);
+          const place = toMapPosition(middle.px, middle.py);
+          const { px, py } = findMiddle(after);
+          const keepOnMap = (value, start, cellCount) =>
+            Math.max(start, Math.min(start + cellCount * map.resolution, value));
+          const center = {
+            x: keepOnMap(place.x - (px - width / 2) / scale, map.originX, map.width),
+            y: keepOnMap(place.y + (py - height / 2) / scale, map.originY, map.height),
+          };
+          view = { isFollowing: false, center, scale };
+        }
+        mapView = computeMapView();
+      }
 
-function drawArrow(g, x, y, yaw, length, color) {
-  g.save();
-  g.translate(x, y); g.rotate(-yaw);
-  g.beginPath(); g.moveTo(length, 0); g.lineTo(length * 0.6, -length * 0.26); g.lineTo(length * 0.6, -length * 0.09);
-  g.lineTo(0, -length * 0.09); g.lineTo(0, length * 0.09); g.lineTo(length * 0.6, length * 0.09); g.lineTo(length * 0.6, length * 0.26);
-  g.closePath(); g.lineJoin = "round"; g.lineWidth = 3; g.strokeStyle = "#fff"; g.stroke(); g.fillStyle = color; g.fill();
-  g.restore();
-}
+      // Waypoints. Tap the map: a pink arrow appears. Drag anywhere on the map to turn it, tap to move it.
+      // Add sends it; it stays until the robot's list has it. Tap a waypoint to remove it.
+      // Without an arrow, dragging moves the map. Two fingers always move and zoom it.
+      const TAP_PX = 12;
+      const WAYPOINT_HIT_PX = 24;
+      const ARROW_PX = 52;
+      let mapView = null;
+      let draftWaypoint = null;
+      let selectedWaypoint = null;
+      const fingers = new Map(); // on the map, their pixels by pointerId
+      let gesture = null; // from the first finger down to the last one up
+      let confirmationTimer = null;
 
-function drawWaypoints(g) {
-  if (state.route.length > 1) {
-    g.beginPath();
-    state.route.forEach((p, i) => (i ? g.lineTo(view.sx(p.x), view.sy(p.y)) : g.moveTo(view.sx(p.x), view.sy(p.y))));
-    g.lineWidth = 3; g.lineJoin = "round"; g.strokeStyle = "#8e4ec6"; g.stroke();
-  }
-  state.waypoints.forEach((w, i) => {
-    const x = view.sx(w.x), y = view.sy(w.y);
-    if (w.hasHeading) drawArrow(g, x, y, w.yaw, 30, "#d6247f");
-    g.beginPath(); g.arc(x, y, 11, 0, 2 * Math.PI);
-    g.fillStyle = "#d6247f"; g.fill(); g.lineWidth = 2;
-    g.strokeStyle = selected && Link.isSamePlace(w, selected) ? "#f5c518" : "#fff"; g.stroke();
-    g.fillStyle = "#fff"; g.font = "bold 13px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText(i + 1, x, y + 0.5);
-  });
-  if (draft) {
-    const x = view.sx(draft.x), y = view.sy(draft.y);
-    drawArrow(g, x, y, draft.yaw, ARROW_PX, "#ff4fa3");
-    g.beginPath(); g.arc(x, y, 6, 0, 2 * Math.PI); g.fillStyle = "#ff4fa3"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#fff"; g.stroke();
-  }
-}
+      function closePopup() {
+        draftWaypoint = selectedWaypoint = null;
+        clearTimeout(confirmationTimer);
+      }
 
-function drawMapImage(map) {
-  const canvas = document.createElement("canvas");
-  canvas.width = map.width; canvas.height = map.height;
-  const context = canvas.getContext("2d");
-  const image = context.createImageData(map.width, map.height);
-  const colors = [[134, 146, 158], [226, 231, 236], [20, 24, 29]];  // unknown, free, occupied
-  for (let row = 0; row < map.height; row++) for (let column = 0; column < map.width; column++) {
-    const at = 4 * ((map.height - 1 - row) * map.width + column);
-    image.data.set([...colors[map.cells[row * map.width + column]] , 255], at);
-  }
-  context.putImageData(image, 0, 0);
-  return canvas;
-}
+      // Returns the number of the waypoint at this place, from 1, or 0 if the robot has none there.
+      const findWaypointNumber = (place) =>
+        state.waypoints.findIndex((waypoint) => Protocol.isSamePlace(waypoint, place)) + 1;
 
-function draw() {
-  requestAnimationFrame(draw);
-  const canvas = $("map"), ratio = window.devicePixelRatio || 1;
-  const width = canvas.clientWidth, height = canvas.clientHeight;
-  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
-    canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
-  }
-  const g = canvas.getContext("2d");
-  g.setTransform(ratio, 0, 0, ratio, 0, 0);
-  g.clearRect(0, 0, width, height);
-  const { map, pose, scan } = state, fix = state.correction || { x: 0, y: 0, yaw: 0 };
-  const toMap = (p) => {
-    const c = Math.cos(fix.yaw), s = Math.sin(fix.yaw);
-    return { x: fix.x + c * p.x - s * p.y, y: fix.y + s * p.x + c * p.y, yaw: p.yaw + fix.yaw };
-  };
-  const robot = pose && toMap(pose);
-  let scale = 60, center = robot || { x: 0, y: 0 };
-  if (map && !state.follow) {
-    const w = map.width * map.resolution, h = map.height * map.resolution;
-    scale = Math.min(width / w, height / h) * 0.96;
-    center = { x: map.originX + w / 2, y: map.originY + h / 2 };
-  }
-  const sx = (x) => width / 2 + (x - center.x) * scale, sy = (y) => height / 2 - (y - center.y) * scale;
-  view = { sx, sy, robot, width, height,
-    toWorld: (px, py) => ({ x: center.x + (px - width / 2) / scale, y: center.y - (py - height / 2) / scale }) };
-  if (map) {
-    g.imageSmoothingEnabled = false;
-    const w = map.width * map.resolution, h = map.height * map.resolution;
-    g.drawImage(state.mapImage, sx(map.originX), sy(map.originY + h), w * scale, h * scale);
-  }
-  if (scan) {
-    const at = toMap(scan.pose);
-    g.fillStyle = "#e5484d";
-    scan.ranges.forEach((range, i) => {
-      if (!range) return;
-      const angle = at.yaw + i * Math.PI / 180;
-      g.fillRect(sx(at.x + range * Math.cos(angle)) - 1.5, sy(at.y + range * Math.sin(angle)) - 1.5, 3, 3);
-    });
-  }
-  drawWaypoints(g);
-  placePopup();
-  if (robot) {
-    g.save();
-    g.translate(sx(robot.x), sy(robot.y)); g.rotate(-robot.yaw);
-    const r = Math.max(8, 0.15 * scale);
-    g.beginPath(); g.moveTo(r * 1.3, 0); g.lineTo(-r, r * 0.8); g.lineTo(-r * 0.5, 0); g.lineTo(-r, -r * 0.8); g.closePath();
-    g.fillStyle = "#2d6cdf"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#fff"; g.stroke();
-    g.restore();
-  }
-}
-draw();
+      function updatePopupAfterWaypoints() {
+        if (selectedWaypoint && !findWaypointNumber(selectedWaypoint)) selectedWaypoint = null;
+        if (draftWaypoint && draftWaypoint.isSent && findWaypointNumber(draftWaypoint)) {
+          showStatus(`Waypoint ${findWaypointNumber(draftWaypoint)} added. Tap Nav on to drive`);
+          closePopup();
+        }
+      }
 
-function navigationText() {
-  const n = state.waypoints.length;
-  if (!n) return "Tap the map to add a waypoint";
-  const meters = state.route.reduce((sum, p, i, all) => (i ? sum + Math.hypot(p.x - all[i - 1].x, p.y - all[i - 1].y) : 0), 0);
-  return `${n} waypoint${n > 1 ? "s" : ""}, ` + (meters ? `route ${meters.toFixed(1)} m` : "no route") + (state.isDriving ? ", driving itself" : "");
-}
+      function getEventPoint(event) {
+        const box = $("map").getBoundingClientRect();
+        return { px: event.clientX - box.left, py: event.clientY - box.top };
+      }
+      // Tapping the map moves the arrow there. Without one, it selects the waypoint there, or
+      // closes the open popup, or else places a new arrow.
+      function tapMap({ px, py }) {
+        if (!uplink || (draftWaypoint && draftWaypoint.isSent)) return;
+        const position = mapView.toMapPosition(px, py);
+        if (draftWaypoint) {
+          Object.assign(draftWaypoint, position);
+          return;
+        }
+        const distance = (waypoint) =>
+          Math.hypot(mapView.toPixelX(waypoint.x) - px, mapView.toPixelY(waypoint.y) - py);
+        const nearest = state.waypoints.reduce(
+          (a, b) => (a && distance(a) <= distance(b) ? a : b),
+          null,
+        );
+        const tappedWaypoint = nearest && distance(nearest) < WAYPOINT_HIT_PX ? nearest : null;
+        if (tappedWaypoint || selectedWaypoint) {
+          selectedWaypoint = tappedWaypoint;
+          return;
+        }
+        // It first points away from the robot, the direction it would arrive in
+        const { robot } = mapView;
+        draftWaypoint = {
+          ...position,
+          yaw: robot ? Math.atan2(position.y - robot.y, position.x - robot.x) : 0,
+          isSent: false,
+        };
+      }
 
-setInterval(() => {
-  if (!uplink) return;
-  const s = live.summary(performance.now());
-  $("stats").textContent = `delay ${s.rtt_p50} ms, p95 ${s.rtt_p95} ms, ${s.kbps} kbps, lost ${s.lost}\n` +
-    (state.pose ? `${state.pose.v.toFixed(2)} m/s, battery ${state.pose.battery.toFixed(1)} V` : "no position from the robot") + (performance.now() - state.scanMs < 2000 ? "" : ", no lidar") + "\n" + navigationText();
-}, 500);
-</script>
-</body>
+      function turnDraftWaypoint({ px, py }) {
+        const dx = px - mapView.toPixelX(draftWaypoint.x);
+        const dy = mapView.toPixelY(draftWaypoint.y) - py;
+        if (!draftWaypoint.isSent && Math.hypot(dx, dy) > TAP_PX)
+          draftWaypoint.yaw = Math.atan2(dy, dx);
+      }
+
+      $("map").addEventListener("pointerdown", (event) => {
+        if (!state.map || !mapView || fingers.size === 2) return;
+        $("map").setPointerCapture(event.pointerId);
+        const point = getEventPoint(event);
+        fingers.set(event.pointerId, point);
+        if (fingers.size === 1) gesture = { start: point, isTap: true, hadTwoFingers: false };
+        else Object.assign(gesture, { isTap: false, hadTwoFingers: true });
+      });
+      $("map").addEventListener("pointermove", (event) => {
+        if (!fingers.has(event.pointerId)) return;
+        const before = [...fingers.values()];
+        const point = getEventPoint(event);
+        fingers.set(event.pointerId, point);
+        const { start } = gesture;
+        if (Math.hypot(point.px - start.px, point.py - start.py) > TAP_PX) gesture.isTap = false;
+        if (gesture.isTap) return;
+        // After zooming, the finger that is still down must not turn the arrow
+        if (draftWaypoint && !gesture.hadTwoFingers) turnDraftWaypoint(point);
+        else moveMapWithFingers(before, [...fingers.values()]);
+      });
+      $("map").addEventListener("pointerup", (event) => {
+        if (fingers.delete(event.pointerId) && gesture.isTap) tapMap(gesture.start);
+      });
+      for (const name of ["pointercancel", "lostpointercapture"])
+        $("map").addEventListener(name, (event) => fingers.delete(event.pointerId));
+      $("cancel").addEventListener("click", closePopup);
+      $("add").addEventListener("click", () => {
+        // Whole mm, as sent, so that the robot's answer can be recognized
+        draftWaypoint.x = Math.round(draftWaypoint.x * 1000) / 1000;
+        draftWaypoint.y = Math.round(draftWaypoint.y * 1000) / 1000;
+        draftWaypoint.isSent = true;
+        sendNow(
+          Protocol.packAddWaypoint(draftWaypoint.x, draftWaypoint.y, draftWaypoint.yaw),
+          "Adding...",
+        );
+        confirmationTimer = setTimeout(() => {
+          draftWaypoint.isSent = false;
+          showStatus("The robot didn't confirm it. Tap Add again");
+        }, 3000);
+      });
+      $("remove").addEventListener("click", () => {
+        sendNow(
+          Protocol.packRemoveWaypoint(selectedWaypoint.x, selectedWaypoint.y),
+          "Waypoint removed",
+        );
+        selectedWaypoint = null;
+      });
+
+      function placePopup() {
+        const place = draftWaypoint || selectedWaypoint;
+        const popup = $("popup");
+        popup.hidden = !place;
+        $("clear").hidden = !state.waypoints.length;
+        $("follow").textContent = checkIfWholeMapIsShown() ? "Follow robot" : "Whole map";
+        if (!place) return;
+        $("add").hidden = $("cancel").hidden = !draftWaypoint;
+        $("add").disabled = $("cancel").disabled = !!(draftWaypoint && draftWaypoint.isSent);
+        $("remove").hidden = !!draftWaypoint;
+        if (selectedWaypoint)
+          $("remove").textContent = `Remove ${findWaypointNumber(selectedWaypoint)}`;
+        // On the side of the arrow's tail, and always on screen
+        const gap = 34;
+        const popupWidth = popup.offsetWidth;
+        const popupHeight = popup.offsetHeight;
+        const isBelow = !draftWaypoint || Math.sin(draftWaypoint.yaw) >= 0;
+        const y = mapView.toPixelY(place.y);
+        const keepOnScreen = (start, size, screenSize) =>
+          Math.max(8, Math.min(screenSize - size - 8, start));
+        const top = isBelow ? y + gap : y - gap - popupHeight;
+        // At the edge, use the other side of the arrow's tip instead of covering it
+        const arrowLength = draftWaypoint ? ARROW_PX : 0;
+        const flippedTop = isBelow ? y - gap - popupHeight - arrowLength : y + gap + arrowLength;
+        const fits = top >= 8 && top + popupHeight <= mapView.height - 8;
+        const popupX = keepOnScreen(
+          mapView.toPixelX(place.x) - popupWidth / 2,
+          popupWidth,
+          mapView.width,
+        );
+        const popupY = keepOnScreen(fits ? top : flippedTop, popupHeight, mapView.height);
+        popup.style.transform = `translate(${popupX}px, ${popupY}px)`;
+      }
+
+      function drawArrow(context, x, y, yaw, length, color) {
+        context.save();
+        context.translate(x, y);
+        context.rotate(-yaw);
+        context.beginPath();
+        context.moveTo(length, 0);
+        context.lineTo(length * 0.6, -length * 0.26);
+        context.lineTo(length * 0.6, -length * 0.09);
+        context.lineTo(0, -length * 0.09);
+        context.lineTo(0, length * 0.09);
+        context.lineTo(length * 0.6, length * 0.09);
+        context.lineTo(length * 0.6, length * 0.26);
+        context.closePath();
+        context.lineJoin = "round";
+        context.lineWidth = 3;
+        context.strokeStyle = "#fff";
+        context.stroke();
+        context.fillStyle = color;
+        context.fill();
+        context.restore();
+      }
+
+      function drawWaypoints(context) {
+        if (state.route.length > 1) {
+          context.beginPath();
+          for (const point of state.route)
+            context.lineTo(mapView.toPixelX(point.x), mapView.toPixelY(point.y));
+          context.lineWidth = 3;
+          context.lineJoin = "round";
+          context.strokeStyle = "#8e4ec6";
+          context.stroke();
+        }
+        state.waypoints.forEach((waypoint, index) => {
+          const x = mapView.toPixelX(waypoint.x);
+          const y = mapView.toPixelY(waypoint.y);
+          if (waypoint.hasHeading) drawArrow(context, x, y, waypoint.yaw, 30, "#d6247f");
+          context.beginPath();
+          context.arc(x, y, 11, 0, 2 * Math.PI);
+          context.fillStyle = "#d6247f";
+          context.fill();
+          context.lineWidth = 2;
+          context.strokeStyle =
+            selectedWaypoint && Protocol.isSamePlace(waypoint, selectedWaypoint)
+              ? "#f5c518"
+              : "#fff";
+          context.stroke();
+          context.fillStyle = "#fff";
+          context.font = "bold 13px system-ui, sans-serif";
+          context.textAlign = "center";
+          context.textBaseline = "middle";
+          context.fillText(index + 1, x, y + 0.5);
+        });
+        if (draftWaypoint) {
+          const x = mapView.toPixelX(draftWaypoint.x);
+          const y = mapView.toPixelY(draftWaypoint.y);
+          drawArrow(context, x, y, draftWaypoint.yaw, ARROW_PX, "#ff4fa3");
+          context.beginPath();
+          context.arc(x, y, 6, 0, 2 * Math.PI);
+          context.fillStyle = "#ff4fa3";
+          context.fill();
+          context.lineWidth = 2;
+          context.strokeStyle = "#fff";
+          context.stroke();
+        }
+      }
+
+      function drawMapImage(map) {
+        const canvas = document.createElement("canvas");
+        canvas.width = map.width;
+        canvas.height = map.height;
+        const context = canvas.getContext("2d");
+        const image = context.createImageData(map.width, map.height);
+        const colorsByLevel = [
+          [134, 146, 158],
+          [226, 231, 236],
+          [20, 24, 29],
+        ]; // unknown, free, occupied
+        for (let row = 0; row < map.height; row++)
+          for (let column = 0; column < map.width; column++) {
+            // The map starts at the bottom row, the image at the top
+            const pixelOffset = 4 * ((map.height - 1 - row) * map.width + column);
+            image.data.set(
+              [...colorsByLevel[map.levels[row * map.width + column]], 255],
+              pixelOffset,
+            );
+          }
+        context.putImageData(image, 0, 0);
+        return canvas;
+      }
+
+      // Applies the map -> odom correction to a pose in odom.
+      function convertOdomToMap(pose) {
+        const correction = state.correction || { x: 0, y: 0, yaw: 0 };
+        const cos = Math.cos(correction.yaw);
+        const sin = Math.sin(correction.yaw);
+        return {
+          x: correction.x + cos * pose.x - sin * pose.y,
+          y: correction.y + sin * pose.x + cos * pose.y,
+          yaw: pose.yaw + correction.yaw,
+        };
+      }
+
+      function draw() {
+        requestAnimationFrame(draw);
+        const canvas = $("map");
+        const ratio = window.devicePixelRatio || 1;
+        const width = canvas.clientWidth;
+        const height = canvas.clientHeight;
+        if (
+          canvas.width !== Math.round(width * ratio) ||
+          canvas.height !== Math.round(height * ratio)
+        ) {
+          canvas.width = Math.round(width * ratio);
+          canvas.height = Math.round(height * ratio);
+        }
+        const context = canvas.getContext("2d");
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        context.clearRect(0, 0, width, height);
+        const { map, scan } = state;
+        mapView = computeMapView();
+        const { robot, scale, toPixelX, toPixelY } = mapView;
+        if (map) {
+          context.imageSmoothingEnabled = false;
+          const mapWidth = map.width * map.resolution;
+          const mapHeight = map.height * map.resolution;
+          context.drawImage(
+            state.mapImage,
+            toPixelX(map.originX),
+            toPixelY(map.originY + mapHeight),
+            mapWidth * scale,
+            mapHeight * scale,
+          );
+        }
+        if (scan) {
+          const scanPose = convertOdomToMap(scan.pose);
+          context.fillStyle = "#e5484d";
+          scan.ranges.forEach((range, degrees) => {
+            if (!range) return;
+            const angle = scanPose.yaw + (degrees * Math.PI) / 180;
+            const x = scanPose.x + range * Math.cos(angle);
+            const y = scanPose.y + range * Math.sin(angle);
+            context.fillRect(toPixelX(x) - 1.5, toPixelY(y) - 1.5, 3, 3);
+          });
+        }
+        drawWaypoints(context);
+        placePopup();
+        if (robot) {
+          context.save();
+          context.translate(toPixelX(robot.x), toPixelY(robot.y));
+          context.rotate(-robot.yaw);
+          const radius = Math.max(8, 0.15 * scale);
+          context.beginPath();
+          context.moveTo(radius * 1.3, 0);
+          context.lineTo(-radius, radius * 0.8);
+          context.lineTo(-radius * 0.5, 0);
+          context.lineTo(-radius, -radius * 0.8);
+          context.closePath();
+          context.fillStyle = "#2d6cdf";
+          context.fill();
+          context.lineWidth = 2;
+          context.strokeStyle = "#fff";
+          context.stroke();
+          context.restore();
+        }
+      }
+      draw();
+
+      function describeNavigation() {
+        const waypointCount = state.waypoints.length;
+        if (!waypointCount) return "Tap the map to add a waypoint";
+        let routeLength = 0;
+        for (let i = 1; i < state.route.length; i++) {
+          routeLength += Math.hypot(
+            state.route[i].x - state.route[i - 1].x,
+            state.route[i].y - state.route[i - 1].y,
+          );
+        }
+        return (
+          `${waypointCount} waypoint${waypointCount > 1 ? "s" : ""}, ` +
+          (routeLength ? `route ${routeLength.toFixed(1)} m` : "no route") +
+          (state.isNavigating ? ", driving itself" : "")
+        );
+      }
+
+      setInterval(() => {
+        if (!uplink) return;
+        const { pose } = state;
+        const robotText = pose
+          ? `${pose.linearSpeed.toFixed(2)} m/s, battery ${pose.batteryVoltage.toFixed(1)} V`
+          : "no position from the robot";
+        const lidarText = performance.now() - state.lastScanMs < 2000 ? "" : ", no lidar";
+        $("stats").textContent = `${robotText}${lidarText}\n${describeNavigation()}`;
+      }, 500);
+    </script>
+  </body>
 </html>
