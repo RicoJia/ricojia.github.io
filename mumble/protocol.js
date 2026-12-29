@@ -1,9 +1,5 @@
-// Packs and unpacks the BLE messages; mirrors ble_link/protocol.py. No page or Bluetooth code.
+// Packs and unpacks the phone's messages; mirrors phone_link/protocol.py. No page or Bluetooth code.
 (function (root) {
-  const SERVICE_UUID = "6d756d62-6c65-0001-8000-00805f9b34fb";
-  const INFO_UUID = "6d756d62-6c65-0002-8000-00805f9b34fb";
-  const UPLINK_UUID = "6d756d62-6c65-0003-8000-00805f9b34fb";
-  const DOWNLINK_UUID = "6d756d62-6c65-0004-8000-00805f9b34fb";
   const PROTOCOL_VERSION = 4;
   const MESSAGE_TYPES = {
     LOGIN_RESULT: 0,
@@ -15,6 +11,11 @@
     MAP: 7,
     MAP_NAMES: 8,
     SWITCH_MAP_RESULT: 2,
+    DRIVER: 9,
+    CAMERA_ANSWER: 10,
+    MAP_UPDATES_ENABLED: 11,
+    RELOCALIZING: 12,
+    SENSOR_STATUS: 13,
     DRIVE: 16,
     LOGIN: 18,
     COMMAND: 19,
@@ -22,7 +23,13 @@
     REMOVE_WAYPOINT: 21,
     SET_ROBOT_POSE: 22,
     SWITCH_MAP: 23,
+    TAKE_CONTROL: 24,
+    OPEN_CAMERA: 25,
+    CLOSE_CAMERA: 26,
+    SET_MAP_UPDATES: 27,
   };
+  // Who drives, as seen by the browser that gets the DRIVER message
+  const DRIVERS = { NOBODY: 0, YOU: 1, ANOTHER: 2 };
   const COMMANDS = { STOP: 1, ENABLE_NAVIGATION: 2, CLEAR_WAYPOINTS: 3 };
   const HEADER_BYTES = 4;
   const WAYPOINT_BYTES = 11;
@@ -50,7 +57,8 @@
       ...parsePlanarPose(view, 4),
       linearSpeed: view.getInt16(14, true) / 1000,
       turnRate: view.getInt16(16, true) / 1000,
-      batteryVoltage: view.getUint16(18, true) / 1000,
+      cpuTemperature: bytes[20] || null, // in °C, unknown if 0
+      batteryPercent: bytes[21] <= 100 ? bytes[21] : null, // unknown if 255
     };
   }
 
@@ -124,13 +132,42 @@
     text: new TextDecoder().decode(bytes.subarray(1)),
   });
 
+  const parseSensorStatus = (bytes) => ({
+    isImuWorking: bytes[0] === 1,
+    isLidarWorking: bytes[1] === 1,
+    isPositionKnown: bytes[2] === 1,
+    isMotorBoardWorking: bytes[3] === 1,
+  });
+
+  // What to tell the user, one line each. A sensorStatus of null is unknown.
+  function describeProblems(sensorStatus, isRelocalizing) {
+    const problems = [];
+    if (sensorStatus) {
+      const { isImuWorking, isLidarWorking, isPositionKnown, isMotorBoardWorking } = sensorStatus;
+      if (!isImuWorking) problems.push("IMU is frozen or unplugged. Replug it, then tap Go");
+      if (!isLidarWorking) problems.push("Lidar sends no data. Check its cable, then tap Go");
+      if (!isMotorBoardWorking) problems.push("Motor board doesn't answer");
+      // Without the IMU or the lidar, this is only a consequence
+      if (!isPositionKnown && isImuWorking && isLidarWorking)
+        problems.push("Odometry sends no position");
+    }
+    if (isRelocalizing) problems.push("Relocalizing, the position may be wrong");
+    return problems;
+  }
+
+  const parseCameraAnswer = (bytes) => ({
+    requestNumber: bytes[0],
+    isOpen: bytes[1] === 1,
+    text: new TextDecoder().decode(bytes.subarray(2)),
+  });
+
   // Left on the turn stick goes to the robot's left, also when backing up, as in a car and as on
   // the gamepad. A robot that backs up while turning counterclockwise goes to its right.
   const computeTurnRate = (linearSpeed, turnInput) => (linearSpeed < 0 ? -turnInput : turnInput);
 
   const toThousandths = (value) => Math.round(value * 1000);
 
-  // Every uplink message fits in one packet.
+  // Every uplink message goes in one packet; only the long OPEN_CAMERA wouldn't fit in BLE's.
   function createPacket(messageType, payloadBytes, packetNumber = 0) {
     const packet = new Uint8Array(HEADER_BYTES + payloadBytes);
     packet.set([messageType, packetNumber & 255, 0, 1]);
@@ -158,9 +195,28 @@
   const packLogin = (accessCode) => packText(MESSAGE_TYPES.LOGIN, accessCode);
   const packSwitchMap = (mapName) => packText(MESSAGE_TYPES.SWITCH_MAP, mapName);
 
+  const packTakeControl = () => createPacket(MESSAGE_TYPES.TAKE_CONTROL, 0);
+
+  // The robot repeats the request number in its answer.
+  function packOpenCamera(requestNumber, offer) {
+    const bytes = new TextEncoder().encode(offer);
+    const packet = createPacket(MESSAGE_TYPES.OPEN_CAMERA, 1 + bytes.length);
+    packet[HEADER_BYTES] = requestNumber;
+    packet.set(bytes, HEADER_BYTES + 1);
+    return packet;
+  }
+
+  const packCloseCamera = () => createPacket(MESSAGE_TYPES.CLOSE_CAMERA, 0);
+
   function packCommand(command) {
     const packet = createPacket(MESSAGE_TYPES.COMMAND, 1);
     packet[HEADER_BYTES] = command;
+    return packet;
+  }
+
+  function packSetMapUpdates(isEnabled) {
+    const packet = createPacket(MESSAGE_TYPES.SET_MAP_UPDATES, 1);
+    packet[HEADER_BYTES] = isEnabled ? 1 : 0;
     return packet;
   }
 
@@ -220,13 +276,10 @@
   }
 
   const Protocol = {
-    SERVICE_UUID,
-    INFO_UUID,
-    UPLINK_UUID,
-    DOWNLINK_UUID,
     PROTOCOL_VERSION,
     MESSAGE_TYPES,
     COMMANDS,
+    DRIVERS,
     parseLoginResult,
     parsePose,
     parseCorrection,
@@ -236,13 +289,20 @@
     parseMap,
     parseMapNames,
     parseSwitchMapResult,
+    parseCameraAnswer,
+    parseSensorStatus,
+    describeProblems,
     packDrive,
     packLogin,
     packCommand,
+    packTakeControl,
+    packOpenCamera,
+    packCloseCamera,
     packAddWaypoint,
     packRemoveWaypoint,
     packSetRobotPose,
     packSwitchMap,
+    packSetMapUpdates,
     computeTurnRate,
     isSamePlace,
     MessageReassembler,

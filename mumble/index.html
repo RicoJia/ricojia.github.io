@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <meta name="robots" content="noindex" />
-    <title>Mumble BLE</title>
+    <title>Mumble</title>
     <style>
       * {
         box-sizing: border-box;
@@ -76,6 +76,33 @@
       [hidden] {
         display: none !important;
       }
+      #help-button {
+        width: 44px;
+        padding: 0;
+        border-radius: 50%;
+      }
+      .offline #help-button {
+        display: none;
+      }
+      #problems {
+        margin-bottom: 8px;
+      }
+      #problems div {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 2px 0;
+        font-weight: 600;
+      }
+      #problems div::before {
+        content: "!";
+        flex: none;
+        width: 22px;
+        border-radius: 50%;
+        background: #c93036;
+        color: #fff;
+        text-align: center;
+      }
       #view {
         flex: 1;
         min-height: 0;
@@ -90,6 +117,7 @@
       }
       #view button {
         position: absolute;
+        z-index: 1; /* the camera window never covers a button */
       }
       #follow {
         left: 10px;
@@ -99,8 +127,59 @@
         right: 10px;
         top: 0;
       }
+      #camera-button {
+        left: 10px;
+        bottom: 10px;
+      }
+      .offline #camera-button {
+        display: none;
+      }
+      #camera {
+        position: absolute;
+        right: 10px;
+        bottom: 10px;
+        width: 45%;
+        max-width: 320px;
+        max-height: 100%;
+        aspect-ratio: 16 / 9;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #000;
+        touch-action: none;
+        box-shadow: 0 2px 8px #0008;
+      }
+      #camera.large {
+        left: 0;
+        right: 0;
+        bottom: 64px;
+        width: 100%;
+        max-width: none;
+        max-height: calc(100% - 64px);
+        border-radius: 0;
+      }
+      #camera video {
+        width: 100%;
+        height: 100%;
+        display: block;
+        object-fit: contain;
+      }
+      #camera.old video {
+        opacity: 0;
+      }
+      #camera span {
+        position: absolute;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+      }
+      #camera.old span {
+        display: flex;
+      }
       #popup {
         position: absolute;
+        z-index: 1;
         left: 0;
         top: 0;
         display: flex;
@@ -119,17 +198,28 @@
         background: #c93036;
         white-space: nowrap;
       }
-      #map-name {
-        display: block;
-        width: 100%;
+      #map-row {
+        display: flex;
+        gap: 8px;
         margin-bottom: 8px;
+      }
+      #map-row button {
+        min-width: 0;
+      }
+      #map-updates {
+        flex: none;
+      }
+      #map-name {
+        flex: 1;
         text-align: left;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      #map-list {
+      #map-list,
+      #help {
         position: absolute;
+        z-index: 2;
         inset: 0;
         padding: 10px 16px;
         overflow-y: auto;
@@ -146,6 +236,17 @@
       }
       #map-names button.current {
         border: 2px solid #2d6cdf;
+      }
+      #help h2 {
+        margin: 12px 0 2px;
+        font-size: 15px;
+      }
+      #help h2:first-child {
+        margin-top: 0;
+      }
+      #help p {
+        margin: 0;
+        color: #c3ccd5;
       }
       #new-map {
         display: flex;
@@ -189,8 +290,26 @@
         background: #c93036;
         min-height: 60px;
       }
+      #go {
+        background: #1e8449;
+      }
       .offline .buttons button {
         opacity: 0.4;
+      }
+      .view-only .controls,
+      .view-only #clear,
+      .view-only #map-updates {
+        display: none;
+      }
+      .view-only #map-name {
+        pointer-events: none;
+      }
+      #take-control {
+        width: 100%;
+      }
+      .offline #take-control,
+      :root:not(.view-only) #take-control {
+        display: none;
       }
       .stick {
         position: relative;
@@ -247,11 +366,17 @@
         autocomplete="off"
       />
       <button id="connect">Connect</button>
+      <button id="help-button" class="plain" aria-label="Help">?</button>
     </header>
     <div id="view">
       <canvas id="map"></canvas>
       <button id="follow" class="plain">Follow robot</button>
       <button id="clear" class="plain" hidden>Clear</button>
+      <button id="camera-button" class="plain">Camera</button>
+      <div id="camera" hidden>
+        <video autoplay muted playsinline></video>
+        <span>waiting for a new picture</span>
+      </div>
       <div id="popup" hidden>
         <button id="add">Set waypoint</button
         ><button id="cancel" class="plain" aria-label="Cancel">&times;</button
@@ -273,17 +398,52 @@
         </form>
         <div id="map-names"></div>
       </div>
+      <div id="help" hidden>
+        <h2>Move the map</h2>
+        <p>Drag with one finger, and zoom with two. <b>Follow robot</b> keeps the robot in the middle.</p>
+        <h2>Tap: add a waypoint</h2>
+        <p>Drag to turn the arrow, or tap to move it. Then tap <b>Set waypoint</b>.</p>
+        <h2>Tap a waypoint: remove it</h2>
+        <p><b>Clear</b> removes all of them.</p>
+        <h2>Double tap: set where the robot is</h2>
+        <p>
+          Use it if the lidar points don't fit the walls. Turn the arrow to where the robot's front
+          points, then tap <b>Set current pose</b>. The robot doesn't move.
+        </p>
+        <h2>Drive</h2>
+        <p>
+          Use the two sticks, or tap <b>Go</b> to drive through the waypoints. <b>Stop</b> stops the
+          robot. Only one browser can drive at a time: <b>Drive</b> or <b>Take over driving</b> makes
+          it yours.
+        </p>
+        <h2>Map name: choose or start a map</h2>
+        <p>
+          Stop the robot first. A saved map stays as it is until you tap <b>Update map</b>. A new
+          one is updated from the start.
+        </p>
+        <h2>Camera</h2>
+        <p>Tap the picture to enlarge it, or drag it somewhere else.</p>
+        <h2>Red exclamation mark</h2>
+        <p>
+          A part of the robot doesn't work. Once the mark is gone, tap <b>Go</b> again to drive on.
+        </p>
+      </div>
     </div>
     <footer>
-      <button id="map-name" class="plain" hidden></button>
+      <div id="problems" role="alert"></div>
+      <div id="map-row">
+        <button id="map-name" class="plain" hidden></button>
+        <button id="map-updates" class="plain" hidden></button>
+      </div>
       <pre id="stats"></pre>
+      <button id="take-control">Drive</button>
       <div class="controls">
         <div class="stick" id="drive">
           <span>drive</span>
           <div class="knob"></div>
         </div>
         <div class="buttons">
-          <button id="stop">Stop</button><button id="nav" class="plain">Nav on</button>
+          <button id="stop">Stop</button><button id="go">Go</button>
         </div>
         <div class="stick" id="turn">
           <span>turn</span>
@@ -291,9 +451,12 @@
         </div>
       </div>
     </footer>
-    <script src="protocol.js?v=8"></script>
+    <script src="protocol.js?v=18"></script>
+    <script src="bluetooth_transport.js?v=18"></script>
+    <script src="websocket_transport.js?v=18"></script>
+    <script src="camera_window.js?v=18"></script>
     <script>
-      const { MESSAGE_TYPES, COMMANDS } = Protocol;
+      const { MESSAGE_TYPES, COMMANDS, DRIVERS } = Protocol;
       const $ = (id) => document.getElementById(id);
 
       const MAX_LINEAR_SPEED_MPS = 0.3;
@@ -310,13 +473,25 @@
         waypoints: [],
         isNavigating: false,
         route: [],
-        lastScanMs: -Infinity,
         currentMapName: "",
         mapNames: [],
+        isMapUpdated: null, // whether the robot updates the map, unknown at first
+        sensorStatus: null, // which sensors work, unknown at first
+        isRelocalizing: false, // whether the localizer looks for a better position
       };
-      let uplink = null;
-      let device = null;
-      let resolveLogin = null;
+      // The robot serves this page over plain HTTP on its WiFi, where browsers offer no Bluetooth
+      const Transport = location.protocol === "http:" ? WebSocketTransport : BluetoothTransport;
+      const transport = new Transport({
+        onPacket: receive,
+        onStatus: showStatus,
+        onDisconnect: handleDisconnect,
+      });
+      const cameraWindow = new CameraWindow($("camera"), {
+        send: (packet) => transport.send(packet),
+        onChange: showCameraWindow,
+        onStatus: showStatus,
+      });
+      let driver = transport.mustTakeControl ? DRIVERS.NOBODY : DRIVERS.YOU;
       let reassembler = null;
       let lastPacketNumber = 0;
       let hasConnectingFailed = false;
@@ -325,9 +500,9 @@
       let receivedBytesSinceDrive = 0;
       let lastDriveMs = 0;
 
-      const showStatus = (text) => {
+      function showStatus(text) {
         $("status").textContent = text;
-      };
+      }
 
       // Saved on this phone only; some browsers refuse storage.
       function rememberAccessCode(accessCode) {
@@ -343,19 +518,11 @@
         /* type it */
       }
 
-      // Resolves to the robot's answer, or null after timeoutMs.
-      async function login(writer, accessCode, timeoutMs) {
-        const answer = new Promise((resolve) => {
-          resolveLogin = resolve;
-          setTimeout(() => resolve(null), timeoutMs);
-        });
-        await write(writer, Protocol.packLogin(accessCode));
-        return answer;
-      }
-
       async function connect() {
-        if (!navigator.bluetooth)
-          return showStatus("This browser has no Web Bluetooth. Open the page in Bluefy.");
+        if (!Transport.isSupported())
+          return showStatus(
+            "This browser has no Web Bluetooth. Open the page in Bluefy, or http://mumblebot.local on the robot's WiFi.",
+          );
         const accessCode = $("code").value.trim();
         if (!/^\d{6}$/.test(accessCode)) {
           $("code").focus();
@@ -365,67 +532,76 @@
         $("connect").disabled = true;
         try {
           hasConnectingFailed = false;
-          showStatus('Pick "mumble"...');
-          device = await navigator.bluetooth.requestDevice({
-            filters: [{ services: [Protocol.SERVICE_UUID] }],
-          });
-          device.addEventListener("gattserverdisconnected", disconnected);
-          showStatus("Connecting...");
-          const service = await (
-            await device.gatt.connect()
-          ).getPrimaryService(Protocol.SERVICE_UUID);
-          showStatus("Tap Pair if the iPhone asks");
-          const info = await (await service.getCharacteristic(Protocol.INFO_UUID)).readValue();
-          if (info.getUint8(0) !== Protocol.PROTOCOL_VERSION)
-            throw new Error("robot speaks protocol version " + info.getUint8(0));
-          const writer = await service.getCharacteristic(Protocol.UPLINK_UUID);
-          const downlink = await service.getCharacteristic(Protocol.DOWNLINK_UUID);
           reassembler = new Protocol.MessageReassembler();
           lastPacketNumber = 0;
-          downlink.addEventListener("characteristicvaluechanged", (event) => {
-            const value = event.target.value;
-            receive(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
-          });
-          await downlink.startNotifications();
-          let answer = await login(writer, accessCode, 2000);
-          if (!answer) {
-            // The robot's Bluetooth service remembers a paired phone's old subscription and ignores
-            // a repeated one. Unsubscribing first makes it a new one.
-            showStatus("Connecting again...");
-            await downlink.stopNotifications();
-            await downlink.startNotifications();
-            answer = await login(writer, accessCode, 8000);
-          }
-          if (!answer) throw new Error("the robot didn't answer the login");
-          const { isAccepted, remainingLockoutSeconds } = answer;
-          if (!isAccepted) {
-            throw new Error(
-              remainingLockoutSeconds
-                ? `too many wrong codes, wait ${remainingLockoutSeconds} s`
-                : "wrong code",
-            );
-          }
+          await transport.connect(accessCode);
           rememberAccessCode(accessCode);
-          uplink = writer;
           document.body.className = "online";
-          showStatus("Connected");
+          showStatus(checkIfDriving() ? "Connected" : "Connected, watching");
         } catch (error) {
           showStatus("Failed: " + (error.message || error));
           hasConnectingFailed = true;
-          if (device && device.gatt.connected) device.gatt.disconnect();
+          transport.disconnect();
           $("connect").disabled = false;
         }
       }
 
-      function disconnected() {
-        uplink = null;
+      const checkIfDriving = () => driver === DRIVERS.YOU;
+
+      // Only the driver sees the controls. Everybody else sees the button to take over.
+      function showDriver() {
+        document.documentElement.classList.toggle("view-only", !checkIfDriving());
+        $("take-control").textContent = driver === DRIVERS.ANOTHER ? "Take over driving" : "Drive";
+      }
+
+      function changeDriver(newDriver) {
+        if (newDriver === driver) return;
+        if (checkIfDriving()) stopControlling();
+        driver = newDriver;
+        showDriver();
+        if (checkIfDriving()) showStatus("You drive");
+        else showStatus(driver === DRIVERS.ANOTHER ? "Another browser drives" : "Nobody drives");
+      }
+
+      function stopControlling() {
         releaseSticks();
         closePopup();
         finishSwitchingMap();
-        $("map-name").hidden = $("map-list").hidden = true;
+        $("map-list").hidden = true;
+      }
+
+      function handleDisconnect() {
+        stopControlling();
+        cameraWindow.close(false);
+        if (!$("help").hidden) $("help-button").click();
+        $("map-name").hidden = $("map-updates").hidden = true;
+        state.isMapUpdated = null;
+        state.isRelocalizing = false;
+        state.sensorStatus = null;
+        showProblems();
         document.body.className = "offline";
+        if (transport.mustTakeControl) driver = DRIVERS.NOBODY;
+        showDriver();
         $("connect").disabled = false;
         if (!hasConnectingFailed) showStatus("Disconnected");
+      }
+
+      function showProblems() {
+        const problems = Protocol.describeProblems(state.sensorStatus, state.isRelocalizing);
+        $("problems").replaceChildren(
+          ...problems.map((text) => {
+            const line = document.createElement("div");
+            line.textContent = text;
+            return line;
+          }),
+        );
+      }
+
+      // Everybody may open the camera, not only the driver.
+      function showCameraWindow() {
+        $("camera").hidden = !cameraWindow.isOpen;
+        cameraWindow.placeWindow();
+        $("camera-button").textContent = cameraWindow.isOpen ? "Hide camera" : "Camera";
       }
 
       async function receive(packet) {
@@ -435,12 +611,9 @@
         const message = reassembler.addPacket(packet);
         if (!message) return;
         const { type, payload } = message;
-        if (type === MESSAGE_TYPES.LOGIN_RESULT) {
-          if (resolveLogin) resolveLogin(Protocol.parseLoginResult(payload));
-        } else if (type === MESSAGE_TYPES.POSE) state.pose = Protocol.parsePose(payload);
+        if (type === MESSAGE_TYPES.POSE) state.pose = Protocol.parsePose(payload);
         else if (type === MESSAGE_TYPES.SCAN) {
           state.scan = Protocol.parseScan(payload);
-          state.lastScanMs = performance.now();
         } else if (type === MESSAGE_TYPES.WAYPOINTS) {
           Object.assign(state, Protocol.parseWaypoints(payload));
           updatePopupAfterWaypoints();
@@ -449,11 +622,23 @@
           state.pendingCorrection = Protocol.parseCorrection(payload);
           applyCorrection();
           updatePopupAfterCorrection();
+        } else if (type === MESSAGE_TYPES.DRIVER) {
+          changeDriver(payload[0]);
+        } else if (type === MESSAGE_TYPES.CAMERA_ANSWER) {
+          cameraWindow.receiveAnswer(Protocol.parseCameraAnswer(payload));
         } else if (type === MESSAGE_TYPES.MAP_NAMES) {
           const { currentName, names } = Protocol.parseMapNames(payload);
           state.currentMapName = currentName;
           state.mapNames = names;
           showMapNames();
+        } else if (type === MESSAGE_TYPES.MAP_UPDATES_ENABLED) {
+          showMapUpdates(payload[0] === 1);
+        } else if (type === MESSAGE_TYPES.RELOCALIZING) {
+          state.isRelocalizing = payload[0] === 1;
+          showProblems();
+        } else if (type === MESSAGE_TYPES.SENSOR_STATUS) {
+          state.sensorStatus = Protocol.parseSensorStatus(payload);
+          showProblems();
         } else if (type === MESSAGE_TYPES.SWITCH_MAP_RESULT) {
           const { isSwitched, text } = Protocol.parseSwitchMapResult(payload);
           finishSwitchingMap();
@@ -478,14 +663,9 @@
           state.correction = pendingCorrection;
       }
 
-      async function write(target, bytes) {
-        if (target.writeValueWithoutResponse) await target.writeValueWithoutResponse(bytes);
-        else await target.writeValue(bytes);
-      }
-
       // Only one write runs at a time, so an old command never waits behind a new one.
       async function sendDrive() {
-        if (!uplink || isWriting) return;
+        if (!transport.isConnected || isWriting) return;
         isWriting = true;
         const now = performance.now();
         lastDriveMs = now;
@@ -505,9 +685,9 @@
           lastPacketNumber,
         );
         try {
-          await write(uplink, packet);
+          await transport.send(packet);
         } catch (error) {
-          if (uplink) showStatus("Send failed: " + error.message);
+          if (transport.isConnected) showStatus("Send failed: " + error.message);
         } finally {
           isWriting = false;
         }
@@ -577,11 +757,11 @@
       }
 
       async function sendNow(bytes, text) {
-        if (!uplink) return;
+        if (!transport.isConnected) return;
         while (isWriting) await wait(2);
         isWriting = true;
         try {
-          await write(uplink, bytes);
+          await transport.send(bytes);
           showStatus(text);
         } catch (error) {
           showStatus("Send failed: " + error.message);
@@ -600,7 +780,7 @@
         releaseSticks();
         sendCommand(COMMANDS.STOP, "Stopped, navigation paused");
       });
-      $("nav").addEventListener("click", () => {
+      $("go").addEventListener("click", () => {
         releaseSticks();
         sendCommand(
           COMMANDS.ENABLE_NAVIGATION,
@@ -608,6 +788,19 @@
         );
       });
       $("connect").addEventListener("click", connect);
+      $("take-control").addEventListener("click", () =>
+        sendNow(Protocol.packTakeControl(), "Taking control..."),
+      );
+      $("camera-button").hidden = !transport.hasCamera;
+      $("camera-button").addEventListener("click", () => {
+        if (cameraWindow.isOpen) cameraWindow.close();
+        else cameraWindow.open();
+      });
+      $("help-button").addEventListener("click", () => {
+        $("map-list").hidden = true;
+        $("help").hidden = !$("help").hidden;
+        $("help-button").textContent = $("help").hidden ? "?" : "\u00d7";
+      });
       $("follow").addEventListener("click", () => {
         view = { ...WHOLE_MAP_VIEW, isFollowing: checkIfWholeMapIsShown() };
       });
@@ -738,7 +931,7 @@
       function updatePopupAfterWaypoints() {
         if (selectedWaypoint && !findWaypointNumber(selectedWaypoint)) selectedWaypoint = null;
         if (checkIfSent(false) && findWaypointNumber(draftArrow)) {
-          showStatus(`Waypoint ${findWaypointNumber(draftArrow)} added. Tap Nav on to drive`);
+          showStatus(`Waypoint ${findWaypointNumber(draftArrow)} added. Tap Go to drive`);
           closePopup();
         }
       }
@@ -762,7 +955,7 @@
       // closes the open popup, or else places a pink arrow. A double tap places a green arrow
       // instead of what its first tap did.
       function tapMap({ px, py }) {
-        if (!uplink || (draftArrow && draftArrow.isSent)) return;
+        if (!transport.isConnected || !checkIfDriving() || (draftArrow && draftArrow.isSent)) return;
         const position = mapView.toMapPosition(px, py);
         const { robot } = mapView;
         const isDoubleTap = checkIfDoubleTap(px, py);
@@ -870,9 +1063,23 @@
         }, 10000);
       }
 
+      function showMapName() {
+        const finishedText = state.isMapUpdated === false ? " (finished)" : "";
+        $("map-name").textContent = `Map: ${state.currentMapName}${finishedText}`;
+      }
+
+      function showMapUpdates(isMapUpdated) {
+        if (state.isMapUpdated !== null)
+          showStatus(isMapUpdated ? "The map is updated again" : "The map stays as it is");
+        state.isMapUpdated = isMapUpdated;
+        $("map-updates").hidden = false;
+        $("map-updates").textContent = isMapUpdated ? "Stop updating" : "Update map";
+        showMapName();
+      }
+
       function showMapNames() {
         $("map-name").hidden = false;
-        $("map-name").textContent = `Map: ${state.currentMapName}`;
+        showMapName();
         $("map-names").replaceChildren(
           ...state.mapNames.map((name) => {
             const button = document.createElement("button");
@@ -889,9 +1096,17 @@
       }
 
       $("map-name").addEventListener("click", () => {
+        if (!$("help").hidden) $("help-button").click();
         $("map-list").hidden = !$("map-list").hidden;
         $("new-map-name").value = "";
       });
+      // The button changes once the mapper says that it stopped or started.
+      $("map-updates").addEventListener("click", () =>
+        sendNow(
+          Protocol.packSetMapUpdates(!state.isMapUpdated),
+          state.isMapUpdated ? "Stopping the map updates..." : "Starting the map updates...",
+        ),
+      );
       $("new-map").addEventListener("submit", (event) => {
         event.preventDefault();
         const name = $("new-map-name").value.trim();
@@ -1106,10 +1321,11 @@
         }
       }
       draw();
+      showDriver();
 
       function describeNavigation() {
         const waypointCount = state.waypoints.length;
-        if (!waypointCount) return "Tap: new waypoint, double tap: position";
+        if (!waypointCount) return "No waypoints";
         let routeLength = 0;
         for (let i = 1; i < state.route.length; i++) {
           routeLength += Math.hypot(
@@ -1119,19 +1335,19 @@
         }
         return (
           `${waypointCount} waypoint${waypointCount > 1 ? "s" : ""}, ` +
-          (routeLength ? `route ${routeLength.toFixed(1)} m` : "no route") +
-          (state.isNavigating ? ", driving itself" : "")
+          (routeLength ? `route ${routeLength.toFixed(1)} m` : "no route")
         );
       }
 
       setInterval(() => {
-        if (!uplink) return;
+        if (!transport.isConnected) return;
         const { pose } = state;
         const robotText = pose
-          ? `${pose.linearSpeed.toFixed(2)} m/s, battery ${pose.batteryVoltage.toFixed(1)} V`
+          ? `${pose.linearSpeed.toFixed(2)} m/s` +
+            (pose.batteryPercent === null ? "" : `, battery ${pose.batteryPercent}%`) +
+            (pose.cpuTemperature ? `, ${pose.cpuTemperature} °C` : "")
           : "no position from the robot";
-        const lidarText = performance.now() - state.lastScanMs < 2000 ? "" : ", no lidar";
-        $("stats").textContent = `${robotText}${lidarText}\n${describeNavigation()}`;
+        $("stats").textContent = `${robotText}\n${describeNavigation()}`;
       }, 500);
     </script>
   </body>
