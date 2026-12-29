@@ -13,12 +13,15 @@
     ROUTE: 5,
     SCAN: 6,
     MAP: 7,
+    MAP_NAMES: 8,
+    SWITCH_MAP_RESULT: 2,
     DRIVE: 16,
     LOGIN: 18,
     COMMAND: 19,
     ADD_WAYPOINT: 20,
     REMOVE_WAYPOINT: 21,
     SET_ROBOT_POSE: 22,
+    SWITCH_MAP: 23,
   };
   const COMMANDS = { STOP: 1, ENABLE_NAVIGATION: 2, CLEAR_WAYPOINTS: 3 };
   const HEADER_BYTES = 4;
@@ -111,6 +114,16 @@
     };
   }
 
+  function parseMapNames(bytes) {
+    const [currentName, ...names] = new TextDecoder().decode(bytes).split("\n");
+    return { currentName, names };
+  }
+
+  const parseSwitchMapResult = (bytes) => ({
+    isSwitched: bytes[0] === 1,
+    text: new TextDecoder().decode(bytes.subarray(1)),
+  });
+
   // Left on the turn stick goes to the robot's left, also when backing up, as in a car and as on
   // the gamepad. A robot that backs up while turning counterclockwise goes to its right.
   const computeTurnRate = (linearSpeed, turnInput) => (linearSpeed < 0 ? -turnInput : turnInput);
@@ -135,11 +148,15 @@
     return packet;
   }
 
-  function packLogin(accessCode) {
-    const packet = createPacket(MESSAGE_TYPES.LOGIN, accessCode.length);
-    packet.set(new TextEncoder().encode(accessCode), HEADER_BYTES);
+  function packText(messageType, text) {
+    const bytes = new TextEncoder().encode(text);
+    const packet = createPacket(messageType, bytes.length);
+    packet.set(bytes, HEADER_BYTES);
     return packet;
   }
+
+  const packLogin = (accessCode) => packText(MESSAGE_TYPES.LOGIN, accessCode);
+  const packSwitchMap = (mapName) => packText(MESSAGE_TYPES.SWITCH_MAP, mapName);
 
   function packCommand(command) {
     const packet = createPacket(MESSAGE_TYPES.COMMAND, 1);
@@ -217,12 +234,15 @@
     parseRoute,
     parseScan,
     parseMap,
+    parseMapNames,
+    parseSwitchMapResult,
     packDrive,
     packLogin,
     packCommand,
     packAddWaypoint,
     packRemoveWaypoint,
     packSetRobotPose,
+    packSwitchMap,
     computeTurnRate,
     isSamePlace,
     MessageReassembler,

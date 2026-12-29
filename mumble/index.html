@@ -119,6 +119,52 @@
         background: #c93036;
         white-space: nowrap;
       }
+      #map-name {
+        display: block;
+        width: 100%;
+        margin-bottom: 8px;
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #map-list {
+        position: absolute;
+        inset: 0;
+        padding: 10px 16px;
+        overflow-y: auto;
+        background: #14181d;
+      }
+      #map-list button {
+        position: static;
+      }
+      #map-names button {
+        display: block;
+        width: 100%;
+        margin-bottom: 8px;
+        text-align: left;
+      }
+      #map-names button.current {
+        border: 2px solid #2d6cdf;
+      }
+      #new-map {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      #new-map-name {
+        font: inherit;
+        flex: 1;
+        min-width: 0;
+        min-height: 44px;
+        padding: 0 10px;
+        border: 1px solid #3b4651;
+        border-radius: 8px;
+        background: #222930;
+        color: inherit;
+        user-select: text;
+        -webkit-user-select: text;
+      }
       footer {
         padding: 10px 16px 16px;
       }
@@ -211,8 +257,25 @@
         ><button id="cancel" class="plain" aria-label="Cancel">&times;</button
         ><button id="remove"></button>
       </div>
+      <div id="map-list" hidden>
+        <form id="new-map">
+          <input
+            id="new-map-name"
+            maxlength="40"
+            placeholder="name of the new map"
+            aria-label="Name of the new map"
+            autocapitalize="off"
+            autocorrect="off"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button>New map</button>
+        </form>
+        <div id="map-names"></div>
+      </div>
     </div>
     <footer>
+      <button id="map-name" class="plain" hidden></button>
       <pre id="stats"></pre>
       <div class="controls">
         <div class="stick" id="drive">
@@ -228,7 +291,7 @@
         </div>
       </div>
     </footer>
-    <script src="protocol.js?v=7"></script>
+    <script src="protocol.js?v=8"></script>
     <script>
       const { MESSAGE_TYPES, COMMANDS } = Protocol;
       const $ = (id) => document.getElementById(id);
@@ -248,6 +311,8 @@
         isNavigating: false,
         route: [],
         lastScanMs: -Infinity,
+        currentMapName: "",
+        mapNames: [],
       };
       let uplink = null;
       let device = null;
@@ -356,6 +421,8 @@
         uplink = null;
         releaseSticks();
         closePopup();
+        finishSwitchingMap();
+        $("map-name").hidden = $("map-list").hidden = true;
         document.body.className = "offline";
         $("connect").disabled = false;
         if (!hasConnectingFailed) showStatus("Disconnected");
@@ -382,6 +449,16 @@
           state.pendingCorrection = Protocol.parseCorrection(payload);
           applyCorrection();
           updatePopupAfterCorrection();
+        } else if (type === MESSAGE_TYPES.MAP_NAMES) {
+          const { currentName, names } = Protocol.parseMapNames(payload);
+          state.currentMapName = currentName;
+          state.mapNames = names;
+          showMapNames();
+        } else if (type === MESSAGE_TYPES.SWITCH_MAP_RESULT) {
+          const { isSwitched, text } = Protocol.parseSwitchMapResult(payload);
+          finishSwitchingMap();
+          showStatus(text);
+          if (isSwitched) $("map-list").hidden = true;
         } else if (type === MESSAGE_TYPES.MAP) {
           try {
             const map = await Protocol.parseMap(payload);
@@ -773,6 +850,59 @@
         selectedWaypoint = null;
       });
 
+      // The map's name. Tap it: a list of all maps covers the map. Tap one to load it, or type a
+      // new name to start a new map. The list closes once the robot switched the map.
+      let switchMapTimer = null;
+
+      function finishSwitchingMap() {
+        clearTimeout(switchMapTimer);
+        for (const button of $("map-list").querySelectorAll("button")) button.disabled = false;
+      }
+
+      function switchMap(name, text) {
+        closePopup();
+        sendNow(Protocol.packSwitchMap(name), text);
+        for (const button of $("map-list").querySelectorAll("button")) button.disabled = true;
+        clearTimeout(switchMapTimer);
+        switchMapTimer = setTimeout(() => {
+          finishSwitchingMap();
+          showStatus("The robot didn't answer. Try again");
+        }, 10000);
+      }
+
+      function showMapNames() {
+        $("map-name").hidden = false;
+        $("map-name").textContent = `Map: ${state.currentMapName}`;
+        $("map-names").replaceChildren(
+          ...state.mapNames.map((name) => {
+            const button = document.createElement("button");
+            const isCurrent = name === state.currentMapName;
+            button.className = isCurrent ? "plain current" : "plain";
+            button.textContent = name;
+            button.addEventListener("click", () => {
+              if (isCurrent) $("map-list").hidden = true;
+              else switchMap(name, `Loading ${name}...`);
+            });
+            return button;
+          }),
+        );
+      }
+
+      $("map-name").addEventListener("click", () => {
+        $("map-list").hidden = !$("map-list").hidden;
+        $("new-map-name").value = "";
+      });
+      $("new-map").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const name = $("new-map-name").value.trim();
+        if (!/^[A-Za-z0-9_-]+$/.test(name))
+          return showStatus("Name the map with letters, digits, - and _");
+        if (state.mapNames.includes(name))
+          return showStatus(`There is a map ${name} already. Tap it to load it`);
+        $("new-map-name").blur();
+        switchMap(name, `Starting ${name}...`);
+      });
+
       function placePopup() {
         const place = draftArrow || selectedWaypoint;
         const popup = $("popup");
@@ -967,7 +1097,7 @@
           context.lineTo(-radius * 0.5, 0);
           context.lineTo(-radius, -radius * 0.8);
           context.closePath();
-          context.fillStyle = "#2d6cdf";
+          context.fillStyle = "#ff69b4";
           context.fill();
           context.lineWidth = 2;
           context.strokeStyle = "#fff";
