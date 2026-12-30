@@ -152,7 +152,7 @@
       if (!isPositionKnown && isImuWorking && isLidarWorking)
         problems.push("Odometry sends no position");
     }
-    if (isRelocalizing) problems.push("Relocalizing, the position may be wrong");
+    if (isRelocalizing) problems.push("Relocalizing, Go may fail");
     return problems;
   }
 
