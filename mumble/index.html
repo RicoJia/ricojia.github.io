@@ -451,10 +451,10 @@
         </div>
       </div>
     </footer>
-    <script src="protocol.js?v=18"></script>
-    <script src="bluetooth_transport.js?v=18"></script>
-    <script src="websocket_transport.js?v=18"></script>
-    <script src="camera_window.js?v=18"></script>
+    <script src="protocol.js?v=19"></script>
+    <script src="bluetooth_transport.js?v=19"></script>
+    <script src="websocket_transport.js?v=19"></script>
+    <script src="camera_window.js?v=19"></script>
     <script>
       const { MESSAGE_TYPES, COMMANDS, DRIVERS } = Protocol;
       const $ = (id) => document.getElementById(id);
@@ -499,6 +499,9 @@
       let drivePacketNumber = 0;
       let receivedBytesSinceDrive = 0;
       let lastDriveMs = 0;
+      let lastMapPacketMs = 0;
+      let isMapRequested = false;
+      let mapPercent = 0; // how much of the next map has arrived
 
       function showStatus(text) {
         $("status").textContent = text;
@@ -534,6 +537,8 @@
           hasConnectingFailed = false;
           reassembler = new Protocol.MessageReassembler();
           lastPacketNumber = 0;
+          lastMapPacketMs = performance.now();
+          mapPercent = 0;
           await transport.connect(accessCode);
           rememberAccessCode(accessCode);
           document.body.className = "online";
@@ -572,6 +577,8 @@
 
       function handleDisconnect() {
         stopControlling();
+        clearTimeout(removalTimer);
+        removedWaypoints = [];
         cameraWindow.close(false);
         if (!$("help").hidden) $("help-button").click();
         $("map-name").hidden = $("map-updates").hidden = true;
@@ -608,6 +615,10 @@
         lastPacketNumber = packet[1];
         receivedBytesSinceDrive += packet.length;
         if (receivedBytesSinceDrive >= 500) sendDrive();
+        if (packet[0] === MESSAGE_TYPES.MAP) {
+          lastMapPacketMs = performance.now();
+          mapPercent = Math.round((100 * (packet[2] + 1)) / packet[3]);
+        }
         const message = reassembler.addPacket(packet);
         if (!message) return;
         const { type, payload } = message;
@@ -615,7 +626,9 @@
         else if (type === MESSAGE_TYPES.SCAN) {
           state.scan = Protocol.parseScan(payload);
         } else if (type === MESSAGE_TYPES.WAYPOINTS) {
-          Object.assign(state, Protocol.parseWaypoints(payload));
+          const { isNavigating, waypoints } = Protocol.parseWaypoints(payload);
+          state.isNavigating = isNavigating;
+          showWaypoints(waypoints);
           updatePopupAfterWaypoints();
         } else if (type === MESSAGE_TYPES.ROUTE) state.route = Protocol.parseRoute(payload);
         else if (type === MESSAGE_TYPES.CORRECTION) {
@@ -650,6 +663,8 @@
             state.map = map;
             state.mapImage = drawMapImage(map);
             applyCorrection();
+            if (isMapRequested) showStatus("Got the map");
+            isMapRequested = false;
           } catch (error) {
             showStatus("Can't unpack the map: " + error.message);
           }
@@ -662,6 +677,18 @@
         if (map && pendingCorrection && pendingCorrection.mapNumber === map.mapNumber)
           state.correction = pendingCorrection;
       }
+
+      // The robot sends a map only once. If a packet was lost, the map never completes, so ask again.
+      setInterval(() => {
+        const { map, pendingCorrection } = state;
+        const isMapMissing =
+          !map || (pendingCorrection && pendingCorrection.mapNumber !== map.mapNumber);
+        if (!transport.isConnected || !isMapMissing) return;
+        if (performance.now() - lastMapPacketMs < 3000) return;
+        lastMapPacketMs = performance.now();
+        isMapRequested = true;
+        sendNow(Protocol.packRequestMap(), "Asking for the map again...");
+      }, 500);
 
       // Only one write runs at a time, so an old command never waits behind a new one.
       async function sendDrive() {
@@ -788,6 +815,8 @@
         );
       });
       $("connect").addEventListener("click", connect);
+      // Bluefy can keep the connection of a closed page, and the robot can't be found meanwhile
+      window.addEventListener("pagehide", () => transport.disconnect());
       $("take-control").addEventListener("click", () =>
         sendNow(Protocol.packTakeControl(), "Taking control..."),
       );
@@ -806,6 +835,7 @@
       });
       $("clear").addEventListener("click", () => {
         closePopup();
+        hideRemovedWaypoints(state.waypoints);
         sendCommand(COMMANDS.CLEAR_WAYPOINTS, "Waypoints cleared");
       });
 
@@ -901,6 +931,8 @@
       let draftArrow = null; // a new waypoint, or the robot's new pose
       let lastTap = null;
       let selectedWaypoint = null;
+      let removedWaypoints = []; // hidden, but still in the robot's list as far as we know
+      let removalTimer = null;
       const fingers = new Map(); // on the map, their pixels by pointerId
       let gesture = null; // from the first finger down to the last one up
       let confirmationTimer = null;
@@ -934,6 +966,27 @@
           showStatus(`Waypoint ${findWaypointNumber(draftArrow)} added. Tap Go to drive`);
           closePopup();
         }
+      }
+
+      const checkIfIn = (waypoints, place) =>
+        waypoints.some((waypoint) => Protocol.isSamePlace(waypoint, place));
+
+      // Hides the waypoints at once, because the robot's answer can take seconds on a weak link.
+      // If its list still has them after 3 s, the message was lost, so they appear again.
+      function hideRemovedWaypoints(waypoints) {
+        removedWaypoints = removedWaypoints.concat(waypoints);
+        state.waypoints = state.waypoints.filter((place) => !checkIfIn(waypoints, place));
+        clearTimeout(removalTimer);
+        removalTimer = setTimeout(() => {
+          if (removedWaypoints.length) showStatus("The robot didn't confirm it. Try again");
+          removedWaypoints = [];
+        }, 3000);
+      }
+
+      // Shows the robot's list without the removed waypoints, and forgets those it has removed too.
+      function showWaypoints(robotWaypoints) {
+        removedWaypoints = removedWaypoints.filter((place) => checkIfIn(robotWaypoints, place));
+        state.waypoints = robotWaypoints.filter((place) => !checkIfIn(removedWaypoints, place));
       }
 
       function getEventPoint(event) {
@@ -1036,10 +1089,9 @@
         }, 3000);
       });
       $("remove").addEventListener("click", () => {
-        sendNow(
-          Protocol.packRemoveWaypoint(selectedWaypoint.x, selectedWaypoint.y),
-          "Waypoint removed",
-        );
+        const { x, y } = selectedWaypoint;
+        hideRemovedWaypoints([selectedWaypoint]);
+        sendNow(Protocol.packRemoveWaypoint(x, y), "Waypoint removed");
         selectedWaypoint = null;
       });
 
@@ -1177,7 +1229,7 @@
       }
 
       function drawWaypoints(context) {
-        if (state.route.length > 1) {
+        if (state.route.length > 1 && (state.isNavigating || state.waypoints.length)) {
           context.beginPath();
           for (const point of state.route)
             context.lineTo(mapView.toPixelX(point.x), mapView.toPixelY(point.y));
@@ -1287,6 +1339,11 @@
             mapWidth * scale,
             mapHeight * scale,
           );
+        } else if (transport.isConnected) {
+          context.fillStyle = "#9aa5b1";
+          context.font = "15px system-ui";
+          context.textAlign = "center";
+          context.fillText(`Loading the map, ${mapPercent}%`, width / 2, height - 16);
         }
         if (scan) {
           const scanPose = convertOdomToMap(scan.pose);

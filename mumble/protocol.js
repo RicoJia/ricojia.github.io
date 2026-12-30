@@ -27,6 +27,7 @@
     OPEN_CAMERA: 25,
     CLOSE_CAMERA: 26,
     SET_MAP_UPDATES: 27,
+    REQUEST_MAP: 28,
   };
   // Who drives, as seen by the browser that gets the DRIVER message
   const DRIVERS = { NOBODY: 0, YOU: 1, ANOTHER: 2 };
@@ -208,6 +209,8 @@
 
   const packCloseCamera = () => createPacket(MESSAGE_TYPES.CLOSE_CAMERA, 0);
 
+  const packRequestMap = () => createPacket(MESSAGE_TYPES.REQUEST_MAP, 0);
+
   function packCommand(command) {
     const packet = createPacket(MESSAGE_TYPES.COMMAND, 1);
     packet[HEADER_BYTES] = command;
@@ -303,6 +306,7 @@
     packSetRobotPose,
     packSwitchMap,
     packSetMapUpdates,
+    packRequestMap,
     computeTurnRate,
     isSamePlace,
     MessageReassembler,

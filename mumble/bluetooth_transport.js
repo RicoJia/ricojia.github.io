@@ -7,8 +7,10 @@
   const UPLINK_UUID = "6d756d62-6c65-0003-8000-00805f9b34fb";
   const DOWNLINK_UUID = "6d756d62-6c65-0004-8000-00805f9b34fb";
   const HEADER_BYTES = 4;
+  const RECONNECT_TIMEOUT_MS = 8000;
 
-  // 1. connect(accessCode) lets the user pick the robot, logs in, and throws if either fails.
+  // 1. connect(accessCode) lets the user pick the robot, logs in, and throws if either fails. If the
+  //    last login worked, it connects to the same robot again instead of searching for it.
   // 2. onPacket(packet) gets every packet from the robot, also those during the login.
   // 3. onStatus(text) gets what to tell the user while connecting.
   // 4. onDisconnect() runs when the connection ends, also after a failed login.
@@ -20,6 +22,7 @@
       this.mustTakeControl = false; // only one phone can connect
       this.hasCamera = false; // far too slow for video
       this.device = null;
+      this.mustPickDevice = true;
       this.uplink = null; // set while logged in
       this.resolveLogin = null;
       // A device keeps its listeners between connections, so always add the same function
@@ -38,13 +41,7 @@
     }
 
     async connect(accessCode) {
-      this.onStatus('Pick "mumble"...');
-      this.device = await navigator.bluetooth.requestDevice({
-        filters: [{ services: [SERVICE_UUID] }],
-      });
-      this.device.addEventListener("gattserverdisconnected", this.handleDisconnect);
-      this.onStatus("Connecting...");
-      const service = await (await this.device.gatt.connect()).getPrimaryService(SERVICE_UUID);
+      const service = await (await this.connectDevice()).getPrimaryService(SERVICE_UUID);
       this.onStatus("Tap Pair if the iPhone asks");
       const info = await (await service.getCharacteristic(INFO_UUID)).readValue();
       if (info.getUint8(0) !== Protocol.PROTOCOL_VERSION)
@@ -75,6 +72,32 @@
         );
       }
       this.uplink = uplink;
+      this.mustPickDevice = false;
+    }
+
+    // Returns the connected GATT server. If this fails, the next call searches for the robot.
+    async connectDevice() {
+      if (this.mustPickDevice) {
+        this.onStatus('Pick "mumble"...');
+        this.device = await navigator.bluetooth.requestDevice({
+          filters: [{ services: [SERVICE_UUID] }],
+        });
+        this.device.addEventListener("gattserverdisconnected", this.handleDisconnect);
+        this.onStatus("Connecting...");
+        return this.device.gatt.connect();
+      }
+      this.mustPickDevice = true;
+      this.onStatus("Connecting to the same robot...");
+      // iOS itself would wait forever for a robot that is out of reach
+      const { gatt } = this.device;
+      let timer = null;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          gatt.disconnect();
+          reject(new Error("the robot is out of reach. Tap Connect to search for it"));
+        }, RECONNECT_TIMEOUT_MS);
+      });
+      return Promise.race([gatt.connect(), timeout]).finally(() => clearTimeout(timer));
     }
 
     disconnect() {
